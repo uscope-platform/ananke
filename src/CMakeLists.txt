@@ -15,6 +15,8 @@ target_compile_definitions(ananke_lib PUBLIC BOOST_MP_STANDALONE)
 target_sources(ananke_lib
     PRIVATE
     ananke.cpp
+    cli/bash_completion.cpp
+    cli/command_line.cpp
     analysis/HDL_ast_builder_v2.cpp
     analysis/passes/pass_manager.cpp
     analysis/parameter_solver.cpp
@@ -151,6 +153,7 @@ target_link_libraries(ananke_lib PUBLIC
         antlr4_static
         spdlog::spdlog
         ctre::ctre
+        CLI11::CLI11
         Threads::Threads
         cereal
         nlohmann_json::nlohmann_json
@@ -188,6 +191,7 @@ target_link_libraries(ananke PRIVATE ananke_lib  CLI11::CLI11 )
 
 install(TARGETS ananke DESTINATION /usr/local/bin)
 install(DIRECTORY ../bus_specs/ DESTINATION /usr/local/etc/ananke/specs)
+install(FILES ../completions/ananke DESTINATION /usr/local/share/bash-completion/completions)
 
 ## PACKAGING SECTION
 

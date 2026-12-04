@@ -1,0 +1,2 @@
+# bash completion for ananke: asks the executable for it, so it cannot go stale.
+source <(ananke --bash-completion 2>/dev/null)

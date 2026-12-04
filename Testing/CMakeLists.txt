@@ -12,6 +12,7 @@ FetchContent_Populate(
 
 set(ANANKE_TESTS
         test_main.cpp
+        cli/bash_completion.cpp
         parameters/parameter_basics.cpp
         parameters/parameter_arrays.cpp
         parameters/parameter_structs.cpp

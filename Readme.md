@@ -44,6 +44,27 @@ A bare name defines the macro to the value `1`; `NAME=value` defines it to the
 given value. This makes `` `ifdef NAME `` branches and `` `NAME `` substitutions
 resolve as they would in the real build.
 
+## Bash completion
+
+Ananke ships a bash completion covering all of its options, including paths and the
+values of options such as `--lang` and `--parse-mode`.
+
+The script is printed by `ananke --bash-completion`, which generates it from the
+executable's own option definitions.
+
+`cmake --install` places a small loader in
+`/usr/local/share/bash-completion/completions/ananke`, which the
+[bash-completion](https://github.com/scop/bash-completion) package picks up automatically.
+The loader runs that command the first time `ananke` is completed in a shell, so the
+completion matches the `ananke` found on the `PATH`. Open a new shell after an upgrade.
+
+To enable it without installing (or without the bash-completion package), add the
+following line to `~/.bashrc`, with `ananke` on the `PATH`:
+
+```shell
+source <(ananke --bash-completion)
+```
+
 ## Toolchain support
 
 The following toolchains are supported:

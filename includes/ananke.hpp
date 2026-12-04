@@ -82,6 +82,7 @@ class ananke {
         bool refresh_cache = false;
         std::string cache_dir = std::string(std::getenv("HOME")) + "/.ananke_store";
         bool wait_profiler = false;
+        bool print_bash_completion = false;
     };
 
     explicit ananke(const CLI_opt &options);
