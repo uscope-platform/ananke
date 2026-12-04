@@ -19,6 +19,7 @@
 #include "data_model/HDL/factories/parameters/replication_factory.hpp"
 #include "data_model/HDL/factories/parameters/function_calls_factory.hpp"
 #include "data_model/HDL/factories/parameters/ternary_factory.hpp"
+#include "data_model/HDL/factories/parameters/ranges_factory.hpp"
 #include "data_model/HDL/factories/parameters/streaming_factory.hpp"
 #include "data_model/HDL/factories/parameters/call_argument_frame.hpp"
 
@@ -68,7 +69,10 @@ void HDL_functions_factory::add_component(const std::shared_ptr<Expression_base>
 }
 
 void HDL_functions_factory::sink_value(const std::shared_ptr<Expression_base> &v) {
-    if (!consumer_stack.empty()) {
+    if (top_as<ranges_factory>() && expr_factory_.active()) {
+        // Part of a larger bound expression (e.g. `$clog2(W)-1`).
+        expr_factory_.consume(v);
+    } else if (!consumer_stack.empty()) {
         consumer_stack.top()->consume(v);
     } else if (selection_depth > 0 || expr_factory_.active()) {
         expr_factory_.consume(v);
@@ -371,7 +375,8 @@ void HDL_functions_factory::stop_expression(bool new_expr) {
     expr_factory_.stop_expression(new_expr);
     // A [...] selection owns a pushed context until stop_bit_selection: its
     // level-0 closings are index fragments, not statement values.
-    if (selection_depth > 0) return;
+    // Range bounds opened inside a selection do complete here.
+    if (selection_depth > (top_as<ranges_factory>() ? range_selection_depths.back() : 0)) return;
     if (expr_factory_.get_level() == 0) {
         // Inside a call argument (marker on top) completions accumulate in
         // the argument expression; the argument's own exit finalizes exactly
@@ -391,6 +396,26 @@ void HDL_functions_factory::stop_expression(bool new_expr) {
         // in HDL_parameters_factory without this).
         if (top_as<ternary_factory>()) expr_factory_.reactivate();
     }
+}
+
+void HDL_functions_factory::start_range_select() {
+    expr_factory_.push_level();
+    auto range = std::make_unique<ranges_factory>();
+    range->start();
+    range->open_range();
+    consumer_stack.push(std::move(range));
+    range_selection_depths.push_back(selection_depth);
+}
+
+void HDL_functions_factory::stop_range_select() {
+    auto *range = top_as<ranges_factory>();
+    if (!range) return;
+    range->close_range();
+    const auto bounds = range->get_dimensions().first.front();
+    consumer_stack.pop();
+    range_selection_depths.pop_back();
+    expr_factory_.pop_level();
+    if (bounds.first_bound) expr_factory_.set_last_range(bounds.first_bound, bounds.second_bound);
 }
 
 void HDL_functions_factory::start_bit_selection() {

@@ -2748,32 +2748,31 @@ void sv_visitor::exitRange_expression(sv2017::Range_expressionContext *ctx) {
    type_engine.close_range();
 }
 
+// `x[msb:lsb]` read in an expression. Only PrimaryIndex parents qualify (the
+// rule also serves declarations and constraints); indexed part-selects (`+:`,
+// `-:`) keep whole-var behavior.
+static bool is_range_read(sv2017::Array_range_expressionContext *ctx) {
+    auto *separator = ctx->range_separator();
+    return dynamic_cast<sv2017::PrimaryIndexContext *>(ctx->parent) != nullptr &&
+        separator != nullptr && separator->PLUS() == nullptr && separator->MINUS() == nullptr;
+}
+
 void sv_visitor::enterArray_range_expression(sv2017::Array_range_expressionContext *ctx) {
     type_engine.open_range();
     if(deps_factory.is_valid_dependency()) {
         deps_factory.start_array_range();
     }
-    // Literal range reads (`x[7:4]`) bypass the single-expression selection
-    // machinery (which only models one index): attach bounds directly for
-    // evaluation slicing, in both engines. Anything else keeps whole-var
-    // behavior. Only PrimaryIndex parents are reads-in-expressions (the rule
-    // also serves declarations and constraints); attaching at enter time,
-    // the base identifier is still the last routed component, before the
-    // bound expressions pollute it. Gating mirrors the single-bit exposure.
-    if (dynamic_cast<sv2017::PrimaryIndexContext *>(ctx->parent) != nullptr &&
-        ctx->range_separator() != nullptr) {
-        const auto bounds = ctx->expression();
-        if (bounds.size() == 2 && bounds[0] != nullptr && bounds[1] != nullptr) {
-            auto sel = parse_literal_bounds(bounds[0]->getText(), bounds[1]->getText());
-            if (sel.has_bounds()) {
-                if (f_factory.is_active()) f_factory.set_last_range(sel.hi, sel.lo);
-                if (params_factory.is_component_relevant()) params_factory.set_last_range(sel.hi, sel.lo);
-            }
-        }
+    if (is_range_read(ctx)) {
+        if (f_factory.is_active()) f_factory.start_range_select();
+        else if (params_factory.is_component_relevant()) params_factory.start_range_select();
     }
 }
 
 void sv_visitor::exitArray_range_expression(sv2017::Array_range_expressionContext *ctx) {
+    if (is_range_read(ctx)) {
+        if (f_factory.is_active()) f_factory.stop_range_select();
+        else if (params_factory.is_component_relevant()) params_factory.stop_range_select();
+    }
     type_engine.close_range();
     if(deps_factory.is_valid_dependency()) {
         deps_factory.stop_array_range();
@@ -3378,17 +3377,6 @@ static concat_member_select parse_concat_member_select(
     const auto bounds = hier->expression();
     if (bounds.size() != 2 || bounds[0] == nullptr || bounds[1] == nullptr)
         return {.dynamic_select = true};
-    return parse_literal_bounds(bounds[0]->getText(), bounds[1]->getText());
-}
-
-// Literal `[msb:lsb]` bounds of a range read (`x[7:4]`). The grammar routes
-// these through PrimaryIndex/array_range_expression, never bit_select().
-static concat_member_select parse_read_range_select(sv2017::PrimaryIndexContext *ctx) {
-    if (ctx == nullptr) return {};
-    auto *range = ctx->array_range_expression();
-    if (range == nullptr || range->range_separator() == nullptr) return {};
-    const auto bounds = range->expression();
-    if (bounds.size() != 2 || bounds[0] == nullptr || bounds[1] == nullptr) return {};
     return parse_literal_bounds(bounds[0]->getText(), bounds[1]->getText());
 }
 

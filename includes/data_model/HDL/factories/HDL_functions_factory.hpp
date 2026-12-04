@@ -106,15 +106,16 @@ public:
     void stop_ternary();
 
     void start_bit_selection();
-    // Literal range read for the last routed identifier (see
-    // expressions_factory::set_last_range).
-    void set_last_range(int64_t hi, int64_t lo) { expr_factory_.set_last_range(hi, lo); }
+    // Range read (`x[hi:lo]`) of the last routed identifier: the bound
+    // expressions completed in between are collected and attached to it.
+    void start_range_select();
+    void stop_range_select();
     std::shared_ptr<Expression_base> get_last_value() const { return assignment_value; }
     int get_expression_level() const { return expr_factory_.get_level(); }
-    // True while inside a [...] selection: the selection owns a pushed
+    // True while inside a [...] selection or range: it owns a pushed
     // expression context until stop_bit_selection, so level-0 closings
     // inside must not be mistaken for completed statement expressions.
-    bool in_selection() const { return selection_depth > 0; }
+    bool in_selection() const { return selection_depth > 0 || !range_selection_depths.empty(); }
 
     void stop_bit_selection();
 
@@ -142,6 +143,8 @@ private:
     // an LHS selection (stashed for close_lvalue) from an RHS one (attached
     // to its identifier); pending_lhs_index carries the former.
     int selection_depth = 0;
+    // selection_depth at the start of each open range read.
+    std::vector<int> range_selection_depths;
     bool lvalue_open = false;
     std::shared_ptr<Expression_base> pending_lhs_index;
     // A [...] select was seen on the single-target lvalue, whether or not its

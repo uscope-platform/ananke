@@ -45,6 +45,10 @@ std::pair<std::vector<dimension_t>, std::vector<dimension_t>> ranges_factory::ge
 }
 
 void ranges_factory::consume(const std::shared_ptr<Expression_base> &v) {
+    // On a consumer stack (range reads) bounds arrive as completed
+    // expressions, high first.
+    add_expression(v);
+    advance_range();
 }
 
 

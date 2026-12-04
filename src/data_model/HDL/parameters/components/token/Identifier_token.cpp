@@ -28,6 +28,8 @@ Identifier_token::Identifier_token(const Identifier_token &c) {
     id = c.id;
     array_index = c.array_index;
     type_placeholder = c.type_placeholder;
+    range_hi = c.range_hi;
+    range_lo = c.range_lo;
 }
 
 Identifier_token::Identifier_token(const qualified_identifier &q_i) {
@@ -44,12 +46,20 @@ parameter_deps_t Identifier_token::get_dependencies() const {
     for (const auto &idx : array_index) {
         result.merge(idx->get_dependencies());
     }
+    if (has_range()) {
+        result.merge(range_hi->get_dependencies());
+        result.merge(range_lo->get_dependencies());
+    }
     return result;
 }
 
 void Identifier_token::propagate_function(const hdl_function_def_ptr &def) {
     for (auto &component : array_index) {
         component->propagate_function(def);
+    }
+    if (has_range()) {
+        range_hi->propagate_function(def);
+        range_lo->propagate_function(def);
     }
 }
 
@@ -61,7 +71,8 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
         if (resolved.is_undefined()) {
             spdlog::warn("Parameter {} is undefined, using 0 as a default", id.print());
         }
-        if (array_index.empty() && !has_range()) return resolved;
+        // Ranges over a whole array are not sliced: the array reads whole.
+        if (array_index.empty() && (!has_range() || !resolved.is_integer())) return resolved;
 
         std::vector<int64_t> indices;
         for (const auto &idx_expr : array_index) {
@@ -93,12 +104,15 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
         }
         if (!current.has_value()) return std::unexpected{wrong_type};
         if (has_range()) {
-            // Literal `[msb:lsb]` read: slice the resolved bits. to_wide()
+            // `[msb:lsb]` read: slice the resolved bits. to_wide()
             // zero-extends narrow values, so the pattern bits read true for
             // negatives as well; anything non-integral here is user error.
             if (!current->is_integer()) return std::unexpected{wrong_type};
-            int64_t width = range_hi - range_lo + 1;
-            wide_integer slice = (current->get_integer().to_wide() >> range_lo) &
+            auto bounds = solve_range(context);
+            if (!bounds.has_value()) return std::unexpected{bounds.error()};
+            const auto [hi, lo] = bounds.value();
+            int64_t width = hi - lo + 1;
+            wide_integer slice = (current->get_integer().to_wide() >> lo) &
                                  hdl_integer::width_mask(width).to_wide();
             hdl_integer result;
             result.set_value(slice);
@@ -110,12 +124,25 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
     return std::unexpected{missing_value};
 }
 
+std::expected<std::pair<int64_t, int64_t>, solver_errors> Identifier_token::solve_range(
+    const std::map<qualified_identifier, resolved_parameter> &context) const {
+    auto hi_val = range_hi->evaluate(context);
+    auto lo_val = range_lo->evaluate(context);
+    if (!hi_val.has_value() || !lo_val.has_value()) return std::unexpected{missing_value};
+    if (!hi_val->is_integer() || !lo_val->is_integer()) return std::unexpected{wrong_type};
+    int64_t hi = hi_val->get_integer().get_value();
+    int64_t lo = lo_val->get_integer().get_value();
+    if (hi < lo) std::swap(hi, lo);
+    if (lo < 0 || hi >= hdl_integer::MAX_BIT_WIDTH) return std::unexpected{wrong_type};
+    return std::make_pair(hi, lo);
+}
+
 std::string Identifier_token::print() const {
 
     if(!array_index.empty() || has_range()){
         std::string ret = id.print();
         if (!array_index.empty()) ret += print_index(array_index);
-        if (has_range()) ret += "[" + std::to_string(range_hi) + ":" + std::to_string(range_lo) + "]";
+        if (has_range()) ret += "[" + range_hi->print() + ":" + range_lo->print() + "]";
         return ret;
     } else {
         return id.print();
@@ -126,13 +153,28 @@ bool operator==(const Identifier_token &lhs, const Identifier_token &rhs) {
     bool ret_val = true;
     ret_val &= lhs.id == rhs.id;
     ret_val &= lhs.array_index == rhs.array_index;
-    ret_val &= lhs.range_hi == rhs.range_hi;
-    ret_val &= lhs.range_lo == rhs.range_lo;
+    ret_val &= lhs.has_range() == rhs.has_range();
+    if (lhs.has_range() && rhs.has_range()) {
+        ret_val &= *lhs.range_hi == *rhs.range_hi;
+        ret_val &= *lhs.range_lo == *rhs.range_lo;
+    }
     return ret_val;
 }
 
 std::optional<resolved_type> Identifier_token::resolve_expression_type(
     const std::map<qualified_identifier, resolved_parameter> &context, [[maybe_unused]] const std::optional<resolved_type> &expected_type) const {
+    if (has_range()) {
+        // A range read is as wide as the range, whatever the variable is.
+        auto bounds = solve_range(context);
+        if (!bounds.has_value()) return std::nullopt;
+        const auto [hi, lo] = bounds.value();
+        resolved_type result;
+        result.packed_sizes.push_back(hi - lo + 1);
+        result.packed_ascending.push_back(false);
+        result.packed_left.push_back(hi - lo);
+        result.packed_right.push_back(0);
+        return result;
+    }
     if (expression_type) {
         return expression_type->evaluate_type(context);
     }
@@ -155,5 +197,7 @@ bool Identifier_token::isEqual(const Expression_base &other) const {
     for (size_t i = 0; i < array_index.size(); i++) {
         res &= *array_index[i] == *rhs.array_index[i];
     }
+    if (has_range() != rhs.has_range()) return false;
+    if (has_range()) res &= *range_hi == *rhs.range_hi && *range_lo == *rhs.range_lo;
     return res;
 }

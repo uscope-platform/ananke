@@ -48,9 +48,10 @@ public:
     void stop_bit_selection();
 
     void close_array_index();
-    // Literal range read for the last routed identifier (see
-    // expressions_factory::set_last_range).
-    void set_last_range(int64_t hi, int64_t lo) { expr_factory.set_last_range(hi, lo); }
+    // Range read (`x[hi:lo]`) of the last routed identifier: the bound
+    // expressions completed in between are collected and attached to it.
+    void start_range_select();
+    void stop_range_select();
 
     void start_param_assignment();
     void stop_param_assignment();

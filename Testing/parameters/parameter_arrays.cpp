@@ -1776,3 +1776,37 @@ TEST(parameter_extraction, array_initialization_default) {
 }
 
 
+
+
+TEST(parameter_extraction, assignment_pattern_on_size_dimension) {
+    // An unpacked dimension given as a size, [N], means [0:N-1] (LRM 7.4.2),
+    // so an assignment pattern fills it starting from element 0.
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            localparam int VALUES [4] = '{5, 6, 7, 8};
+
+            localparam int FIRST = VALUES[0];
+            localparam int SECOND = VALUES[1];
+            localparam int LAST = VALUES[3];
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("FIRST"), 5},
+        {qualified_identifier("SECOND"), 6},
+        {qualified_identifier("LAST"), 8}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name));
+    }
+}

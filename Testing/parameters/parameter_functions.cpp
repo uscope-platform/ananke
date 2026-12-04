@@ -3034,3 +3034,138 @@ TEST(parameter_extraction, real_to_integral_cast) {
         EXPECT_EQ(value, defaults.at(name));
     }
 }
+
+
+TEST(parameter_extraction, parametric_range_select_read_in_function) {
+    // Part-select bounds may be any constant expression, not only literals.
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter integer HI = 7,
+            parameter integer LO = 4
+        )();
+            function integer readback(input [31:0] v);
+                int y;
+                y = v[HI:LO];
+                readback = y;
+            endfunction
+
+            parameter integer TEST_READ = readback(32'hA5);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_READ"), 10}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name));
+    }
+}
+
+
+TEST(parameter_extraction, real_return_value_function) {
+    // A function declared real returns its value without loss.
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            function real half(input int v);
+                half = real'(v) / 2.0;
+            endfunction
+
+            localparam real TEST_HALF = half(3);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_HALF"), 1.5}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name));
+    }
+}
+
+
+TEST(parameter_extraction, parametric_range_select_expression_bounds) {
+    // Bounds may be any constant expression, including system and (outside
+    // constant functions) user function calls, and the select may sit anywhere
+    // within a larger expression.
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter integer W = 8,
+            parameter integer LSB = 4
+        )();
+            function integer upper(input [31:0] v);
+                upper = 1000 + v[LSB + $clog2(W):LSB];
+            endfunction
+
+            function integer joined(input [31:0] v);
+                joined = {v[W-1:W/2], v[(W/2)-1:0]};
+            endfunction
+
+            function integer msb(input int width);
+                msb = width - 1;
+            endfunction
+
+            function integer composite(input [31:0] v);
+                int r;
+                r = 0;
+                if (v[W-1:W-4] == 4'hA) r = v[1 + $clog2(W):0] + v[(W > 4 ? 7 : 3):4];
+                composite = r;
+            endfunction
+
+            localparam logic [31:0] BASE = 32'hA5;
+            localparam int TEST_COMPOSITE = composite(BASE);
+            localparam int TEST_CALL_BOUND = BASE[4+$clog2(W):4];
+            localparam int TEST_TERNARY_BOUND = BASE[(W > 4 ? 7 : 3):4];
+            localparam int TEST_SUM_BOUNDS = upper(BASE);
+            localparam int TEST_USER_CALL_BOUND = BASE[msb(W):4];
+            localparam int TEST_CONCAT = joined(BASE);
+            localparam int TEST_PARAM_RIGHT = 1000 + BASE[W-1:W-4];
+            localparam int TEST_PARAM_LEFT = BASE[W-1:W-4] + 1000;
+            localparam int TEST_LITERAL_RIGHT = 1000 + BASE[7:4];
+            localparam logic [7:0] TEST_PARAM_CONCAT = {BASE[W/2-1:0], BASE[W-1:W/2]};
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_COMPOSITE"), 15},
+        {qualified_identifier("TEST_CALL_BOUND"), 10},
+        {qualified_identifier("TEST_TERNARY_BOUND"), 10},
+        {qualified_identifier("TEST_SUM_BOUNDS"), 1010},
+        {qualified_identifier("TEST_USER_CALL_BOUND"), 10},
+        {qualified_identifier("TEST_CONCAT"), 165},
+        {qualified_identifier("TEST_PARAM_RIGHT"), 1010},
+        {qualified_identifier("TEST_PARAM_LEFT"), 1010},
+        {qualified_identifier("TEST_LITERAL_RIGHT"), 1010},
+        {qualified_identifier("TEST_PARAM_CONCAT"), 90}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << testing::PrintToString(value);
+    }
+}

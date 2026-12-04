@@ -48,15 +48,14 @@ public:
     void add_array_index(const std::shared_ptr<Expression_base> &a_i) {array_index.push_back(a_i);}
     std::vector<std::shared_ptr<Expression_base>> get_array_index() {return array_index;}
 
-    // Literal `[msb:lsb]` range read (`x[7:4]`), sliced at evaluation.
-    // Absent (-1) means no range: single-bit selects ride array_index as
-    // before, everything else reads whole. Bounds normalize here so all
-    // consumers see hi >= lo.
-    void set_range(int64_t hi, int64_t lo) {
-        if (hi < lo) { range_hi = lo; range_lo = hi; }
-        else { range_hi = hi; range_lo = lo; }
+    // `[msb:lsb]` range read (`x[7:4]`, `x[W-2:0]`): the bounds are constant
+    // expressions, solved and sliced at evaluation. Without a range, single-bit
+    // selects ride array_index and everything else reads whole.
+    void set_range(const std::shared_ptr<Expression_base> &hi, const std::shared_ptr<Expression_base> &lo) {
+        range_hi = hi;
+        range_lo = lo;
     }
-    bool has_range() const { return range_hi >= 0 && range_lo >= 0; }
+    bool has_range() const { return range_hi && range_lo; }
 
     qualified_identifier get_value() const {return id;}
 
@@ -77,14 +76,18 @@ public:
     }
 
 private:
+    // Evaluated `[msb:lsb]` bounds as {high, low}; only valid with has_range().
+    std::expected<std::pair<int64_t, int64_t>, solver_errors> solve_range(
+        const std::map<qualified_identifier, resolved_parameter> &context) const;
+
     std::string print_index(const std::vector<std::shared_ptr<Expression_base>> &index) const;
 
     bool isEqual(const Expression_base& other) const override;
 
     qualified_identifier id;
     std::vector<std::shared_ptr<Expression_base>> array_index;
-    int64_t range_hi = -1;
-    int64_t range_lo = -1;
+    std::shared_ptr<Expression_base> range_hi;
+    std::shared_ptr<Expression_base> range_lo;
     std::shared_ptr<hdl_type> expression_type;
     bool type_placeholder = false;
 };

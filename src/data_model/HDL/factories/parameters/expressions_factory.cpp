@@ -154,7 +154,7 @@ void expressions_factory::add_index(const std::shared_ptr<Expression_base>  &idx
     }
 }
 
-void expressions_factory::set_last_range(int64_t hi, int64_t lo) {
+void expressions_factory::set_last_range(const std::shared_ptr<Expression_base> &hi, const std::shared_ptr<Expression_base> &lo) {
     std::shared_ptr<Expression_base> target;
     if (current_v2.get_rhs()) {
         target = current_v2.get_rhs();

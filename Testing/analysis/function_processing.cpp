@@ -15,6 +15,7 @@
 
 
 
+#include "data_model/HDL/parameters/components/token/Numeric_token.hpp"
 #include <gtest/gtest.h>
 
 #include "frontend/analysis/system_verilog/sv_analyzer.hpp"
@@ -1616,7 +1617,9 @@ TEST(function_processing, single_lvalue_range_select_recorded) {
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_targets({qualified_identifier("acc")});
     stmt->set_member_selects({{3, 2}});
-    stmt->set_value(std::make_shared<Identifier_token>(qualified_identifier("opcode")));
+    auto value = std::make_shared<Identifier_token>(qualified_identifier("opcode"));
+    value->set_range(std::make_shared<Numeric_token>("3"), std::make_shared<Numeric_token>("2"));
+    stmt->set_value(value);
     check_f.add_statement(stmt);
 
     EXPECT_EQ(check_f, fns.at("scatter"));

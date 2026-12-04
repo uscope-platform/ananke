@@ -18,6 +18,7 @@
 #include "data_model/HDL/factories/parameters/concatenation_factory.hpp"
 #include "data_model/HDL/factories/parameters/function_calls_factory.hpp"
 #include "data_model/HDL/factories/parameters/ternary_factory.hpp"
+#include "data_model/HDL/factories/parameters/ranges_factory.hpp"
 #include "data_model/HDL/factories/parameters/call_argument_frame.hpp"
 #include "data_model/HDL/factories/parameters/cast_factory.hpp"
 #include "data_model/HDL/factories/parameters/streaming_factory.hpp"
@@ -103,6 +104,27 @@ void HDL_parameters_factory::stop_bit_selection() {
     }
 }
 
+void HDL_parameters_factory::start_range_select() {
+    // Nothing is routed to expressions inside a bit selection.
+    if (in_bit_selection) return;
+    expr_factory.push_level();
+    auto range = std::make_unique<ranges_factory>();
+    range->start();
+    range->open_range();
+    consumer_stack.push(std::move(range));
+}
+
+void HDL_parameters_factory::stop_range_select() {
+    if (in_bit_selection) return;
+    auto *range = top_as<ranges_factory>();
+    if (!range) return;
+    range->close_range();
+    const auto bounds = range->get_dimensions().first.front();
+    consumer_stack.pop();
+    expr_factory.pop_level();
+    if (bounds.first_bound) expr_factory.set_last_range(bounds.first_bound, bounds.second_bound);
+}
+
 void HDL_parameters_factory::close_array_index() {
     if(in_bit_selection && (ctx == param_context::declaration || ctx == param_context::packed_dim || (top_as<replication_factory>() && top_as<replication_factory>()->is_assignment_context()) || ctx == param_context::override)){
         expr_factory.stop_bit_selection();
@@ -123,7 +145,7 @@ void HDL_parameters_factory::stop_replication() {
         auto result = consumer_stack.top()->result();
         consumer_stack.pop();
         expr_factory.pop_level();
-        if (expr_factory.active() && top_as<concatenation_factory>()) {
+        if (expr_factory.active() && (top_as<concatenation_factory>() || top_as<ranges_factory>())) {
             // A composite finishing mid-item (e.g. `{R-X, Y}`) belongs to the
             // open item expression as the binary operator's lhs, not to the
             // concatenation as a finished component. A complete item takes
@@ -152,7 +174,7 @@ void HDL_parameters_factory::stop_replication_assignment() {
         auto result = consumer_stack.top()->result();
         consumer_stack.pop();
         expr_factory.pop_level();
-        if (expr_factory.active() && top_as<concatenation_factory>()) {
+        if (expr_factory.active() && (top_as<concatenation_factory>() || top_as<ranges_factory>())) {
             // Same mid-item case as stop_replication: keep the composite in
             // the open item expression instead of closing a component early.
             expr_factory.consume(result);
@@ -236,7 +258,7 @@ void HDL_parameters_factory::stop_concatenation() {
         expr_factory.pop_level();
         auto result = consumer_stack.top()->result();
         consumer_stack.pop();
-        if (expr_factory.active() && top_as<concatenation_factory>()) {
+        if (expr_factory.active() && (top_as<concatenation_factory>() || top_as<ranges_factory>())) {
             // A nested concatenation finishing mid-item (e.g. `{{a,b}-1, c}`)
             // belongs to the open item expression as the binary operator's
             // lhs, not to the outer concatenation as a finished component. A
@@ -272,7 +294,7 @@ void HDL_parameters_factory::stop_streaming() {
         expr_factory.pop_level();
         auto result = consumer_stack.top()->result();
         consumer_stack.pop();
-        if (expr_factory.active() && top_as<concatenation_factory>()) {
+        if (expr_factory.active() && (top_as<concatenation_factory>() || top_as<ranges_factory>())) {
             // Same mid-item case as stop_replication: keep the composite in
             // the open item expression instead of closing a component early.
             expr_factory.consume(result);
@@ -324,7 +346,7 @@ void HDL_parameters_factory::stop_ternary(){
     if (top_as<ternary_factory>()) {
         auto result = consumer_stack.top()->result();
         consumer_stack.pop();
-        if (expr_factory.active() && top_as<concatenation_factory>()) {
+        if (expr_factory.active() && (top_as<concatenation_factory>() || top_as<ranges_factory>())) {
             // Same mid-item case as stop_replication: keep the composite in
             // the open item expression instead of closing a component early.
             expr_factory.consume(result);
