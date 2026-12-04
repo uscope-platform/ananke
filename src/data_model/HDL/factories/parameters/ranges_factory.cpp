@@ -56,8 +56,18 @@ void ranges_factory::close_range() {
     if (!is_active) return;
 
     if (current_dim.second_bound == nullptr) {
-        // we are parsing a non-ranged dimension, add a second 0 bound
-        current_dim.second_bound = std::make_shared<Numeric_token>("0");
+        if (stage == unpacked && current_dim.first_bound) {
+            // An unpacked size `[N]` is the range `[0:N-1]` (LRM 7.4.2).
+            auto last = std::make_shared<Expression_v2>();
+            last->set_lhs(current_dim.first_bound);
+            last->set_operation(Expression_v2::subtract);
+            last->set_rhs(std::make_shared<Numeric_token>("1"));
+            current_dim.first_bound = std::make_shared<Numeric_token>("0");
+            current_dim.second_bound = last;
+        } else {
+            // we are parsing a non-ranged dimension, add a second 0 bound
+            current_dim.second_bound = std::make_shared<Numeric_token>("0");
+        }
     }
     if (stage == packed) {
         current_dim.packed = true;

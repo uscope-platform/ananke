@@ -1783,12 +1783,19 @@ TEST(parameter_extraction, assignment_pattern_on_size_dimension) {
     // so an assignment pattern fills it starting from element 0.
     auto test_pattern = R"(
         module test_mod #(
+            parameter integer N = 3
         )();
             localparam int VALUES [4] = '{5, 6, 7, 8};
+            localparam int GRID [2][N] = '{'{1, 2, 3}, '{4, 5, 6}};
 
             localparam int FIRST = VALUES[0];
             localparam int SECOND = VALUES[1];
             localparam int LAST = VALUES[3];
+            localparam int SIZE = $size(VALUES);
+            localparam int LEFT = $left(VALUES);
+            localparam int RIGHT = $right(VALUES);
+            localparam int INNER_SIZE = $size(GRID, 2);
+            localparam int CELL = GRID[1][0];
         endmodule
     )";
 
@@ -1803,7 +1810,12 @@ TEST(parameter_extraction, assignment_pattern_on_size_dimension) {
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("FIRST"), 5},
         {qualified_identifier("SECOND"), 6},
-        {qualified_identifier("LAST"), 8}
+        {qualified_identifier("LAST"), 8},
+        {qualified_identifier("SIZE"), 4},
+        {qualified_identifier("LEFT"), 0},
+        {qualified_identifier("RIGHT"), 3},
+        {qualified_identifier("INNER_SIZE"), 3},
+        {qualified_identifier("CELL"), 4}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));
