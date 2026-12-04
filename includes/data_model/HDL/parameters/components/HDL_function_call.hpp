@@ -75,6 +75,12 @@ private:
         const std::map<qualified_identifier, resolved_parameter> &context,
         int64_t fallback
     );
+    // Shape of an integral variable (or function result) declared in the body,
+    // needed to convert the reals assigned to it.
+    struct integral_target {
+        uint64_t width;
+        bool is_signed;
+    };
     // Returns true once a `return` statement has been executed.
     static bool walk_body(
         const std::string &fcn_name,
@@ -84,7 +90,8 @@ private:
         std::map<int64_t, int64_t> &size_map,
         const std::shared_ptr<hdl_type> &rt,
         const std::optional<resolved_type> &expected_type = std::nullopt,
-        const std::map<std::string, int64_t> &local_widths = {}
+        const std::map<std::string, int64_t> &local_widths = {},
+        const std::map<std::string, integral_target> &integral_targets = {}
     );
     // Single-target body shared by plain assignments and, per member, by
     // concatenation assignments below.

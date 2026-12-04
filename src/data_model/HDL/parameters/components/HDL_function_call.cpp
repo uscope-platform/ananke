@@ -550,7 +550,8 @@ bool HDL_function_call::walk_body(
     std::map<int64_t, int64_t> &size_map,
     const std::shared_ptr<hdl_type> &rt,
     const std::optional<resolved_type> &expected_type,
-    const std::map<std::string, int64_t> &local_widths
+    const std::map<std::string, int64_t> &local_widths,
+    const std::map<std::string, integral_target> &integral_targets
 ) {
     for (const auto &stmt : stmts) {
         if (auto asgn = std::dynamic_pointer_cast<hdl_assignment_statement>(stmt)) {
@@ -574,6 +575,16 @@ bool HDL_function_call::walk_body(
             }
             const qualified_identifier &target = targets.empty() ? no_target : targets.front();
             const std::shared_ptr<Expression_base> &index = indices.empty() ? no_index : indices.front();
+            // Implicit conversion: a real assigned to an integral variable is
+            // rounded, then takes its width and signedness (LRM 6.12.1).
+            if (val.has_value() && val->is_real() && target.is_bare()) {
+                if (auto shape = integral_targets.find(target.get_name()); shape != integral_targets.end()) {
+                    const auto rounded = type_cast_engine::to_int(val->get_real(), 64);
+                    val = resolved_parameter(shape->second.is_signed
+                        ? type_cast_engine::to_signed(rounded, shape->second.width)
+                        : type_cast_engine::to_unsigned(rounded, shape->second.width));
+                }
+            }
             apply_member_assignment(fcn_name, target, index, asgn->get_value(), val, ctx,
                                     value_map, size_map, rt, expected_type);
             if (asgn->get_return()) return true;
@@ -587,7 +598,7 @@ bool HDL_function_call::walk_body(
             for (auto &idx : indices) {
                 auto loop_ctx = ctx;
                 loop_ctx[loop_var] = resolved_parameter(idx);
-                const bool returned = walk_body(fcn_name, loop->get_body(), loop_ctx, value_map, size_map, rt, expected_type, local_widths);
+                const bool returned = walk_body(fcn_name, loop->get_body(), loop_ctx, value_map, size_map, rt, expected_type, local_widths, integral_targets);
                 // Scalar updates (locals, accumulators) must survive into
                 // later iterations: loop_ctx is per-iteration scratch, while
                 // return-target writes already persist via value_map. Only
@@ -610,7 +621,7 @@ bool HDL_function_call::walk_body(
                                  MAX_SEQUENTIAL_ITERATIONS);
                     break;
                 }
-                if (walk_body(fcn_name, while_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                if (walk_body(fcn_name, while_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths, integral_targets))
                     return true;
                 iteration_count++;
             }
@@ -625,7 +636,7 @@ bool HDL_function_call::walk_body(
                 reps = MAX_SEQUENTIAL_ITERATIONS;
             }
             for (int64_t i = 0; i < reps; i++) {
-                if (walk_body(fcn_name, repeat_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                if (walk_body(fcn_name, repeat_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths, integral_targets))
                     return true;
             }
         } else if (auto do_loop = std::dynamic_pointer_cast<hdl_do_while_statement>(stmt)) {\
@@ -636,7 +647,7 @@ bool HDL_function_call::walk_body(
                                  MAX_SEQUENTIAL_ITERATIONS);
                     break;
                 }
-                if (walk_body(fcn_name, do_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                if (walk_body(fcn_name, do_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths, integral_targets))
                     return true;
                 iteration_count++;
                 if (do_loop->get_end_condition()) {
@@ -654,14 +665,14 @@ bool HDL_function_call::walk_body(
                     auto result = branch.condition->evaluate(ctx, expected_type);
                     if (result.has_value() && result.value().is_integer() && result.value().get_integer() != 0) {
                         matched = true;
-                        if (walk_body(fcn_name, branch.body, ctx, value_map, size_map, rt, expected_type, local_widths))
+                        if (walk_body(fcn_name, branch.body, ctx, value_map, size_map, rt, expected_type, local_widths, integral_targets))
                             return true;
                         break;
                     }
                 }
             }
             if (!matched &&
-                walk_body(fcn_name, cond->get_else_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                walk_body(fcn_name, cond->get_else_body(), ctx, value_map, size_map, rt, expected_type, local_widths, integral_targets))
                 return true;
         }
     }
@@ -780,6 +791,23 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         local_widths[local->get_name()] = static_cast<int64_t>(width);
     }
 
+    // Integral locals and the integral result, by name. Types that are real,
+    // composite or still unresolved are left out.
+    std::map<std::string, integral_target> integral_targets;
+    auto record_integral = [&](const std::string &name, const std::shared_ptr<hdl_type> &type) {
+        if (!type || !type->is<HDL_simple_type>() || type->as<HDL_simple_type>().get_real()) return;
+        auto resolved = type->evaluate_type(call_ctx);
+        if (!resolved || resolved->packed_sizes.empty()) return;
+        const uint64_t width = packed_width(*resolved);
+        if (width > 0) integral_targets[name] = {width, type->as<HDL_simple_type>().get_signed()};
+    };
+    for (const auto &local : linked_->get_local_variables()) {
+        if (local) record_integral(local->get_name(), local->get_type());
+    }
+    // Built-in integral return types are not recorded on the definition.
+    if (!linked_->get_return_type()) integral_targets[function_name] = {64, true};
+    else record_integral(function_name, linked_->get_return_type());
+
     // 5. Walk the SHARED definition body read-only. Nothing here writes
     // through linked_: per-site state lives in call_ctx and the maps below.
     std::map<int64_t, hdl_integer> value_map;
@@ -787,7 +815,8 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     const bool real_result = returns_real(linked_->get_return_type());
     // Only the body may define the result, never a caller name that matches.
     if (real_result) call_ctx.erase(qualified_identifier(function_name));
-    walk_body(function_name, linked_->get_body(), call_ctx, value_map, size_map, linked_->get_return_type(), expected_type, local_widths);
+    walk_body(function_name, linked_->get_body(), call_ctx, value_map, size_map, linked_->get_return_type(), expected_type,
+              local_widths, integral_targets);
 
     if (real_result) {
         auto result = call_ctx.find(qualified_identifier(function_name));

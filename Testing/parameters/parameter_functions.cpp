@@ -3252,3 +3252,75 @@ TEST(parameter_extraction, early_return_in_function) {
         EXPECT_EQ(value, defaults.at(name)) << name.print();
     }
 }
+
+
+TEST(parameter_extraction, implicit_real_to_integer_in_function) {
+    // A real assigned to an integral variable or result is rounded to the
+    // nearest integer, halves away from zero (LRM 6.12.1).
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            function int to_result(input int v);
+                to_result = v * 0.5;
+            endfunction
+
+            function int returned(input int v);
+                return v * 2.4;
+            endfunction
+
+            function int to_local(input int v);
+                int a;
+                a = v * 0.5;
+                to_local = a * 10;
+            endfunction
+
+            typedef logic [7:0] byte_t;
+
+            function byte_t to_typedef(input int v);
+                to_typedef = v * 0.5;
+            endfunction
+
+            function int to_unsigned_local(input int v);
+                logic [7:0] b;
+                b = v * 0.5;
+                to_unsigned_local = b;
+            endfunction
+
+            function int to_element(input int v);
+                int values [2];
+                values[1] = v * 0.5;
+                to_element = values[1];
+            endfunction
+
+            localparam int TEST_RESULT = to_result(5);
+            localparam int TEST_NEGATIVE = to_result(-5);
+            localparam int TEST_TYPEDEF = to_typedef(5);
+            localparam int TEST_UNSIGNED = to_unsigned_local(-5);
+            localparam int TEST_ELEMENT = to_element(5);
+            localparam int TEST_RETURN = returned(5);
+            localparam int TEST_LOCAL = to_local(5);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_RESULT"), 3},
+        {qualified_identifier("TEST_NEGATIVE"), -3},
+        {qualified_identifier("TEST_TYPEDEF"), 3},
+        {qualified_identifier("TEST_UNSIGNED"), 253},
+        {qualified_identifier("TEST_ELEMENT"), 3},
+        {qualified_identifier("TEST_RETURN"), 12},
+        {qualified_identifier("TEST_LOCAL"), 30}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.print();
+    }
+}
