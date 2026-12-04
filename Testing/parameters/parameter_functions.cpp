@@ -3560,3 +3560,775 @@ TEST(parameter_extraction, implicit_integer_truncation_of_argument) {
         EXPECT_EQ(value, defaults.at(name)) << name.print();
     }
 }
+
+
+// Evaluates the constant functions of a module and compares its parameters.
+static void check_constant_function_values(
+    const std::string &source, const std::map<qualified_identifier, resolved_parameter> &expected) {
+    sv_analyzer analyzer;
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", source).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    for (const auto &[name, value] : expected) {
+        if (!defaults.contains(name)) {
+            ADD_FAILURE() << "unresolved " << name.print();
+            continue;
+        }
+        EXPECT_EQ(value, defaults.at(name)) << name.print();
+    }
+}
+
+TEST(parameter_extraction, constant_function_local_truncation) {
+    // An integer assigned to a narrower local is truncated to its width and
+    // takes its signedness (LRM 10.7).
+    auto test_pattern = R"(
+        module test_mod;
+            localparam W = 3;
+
+            typedef bit [3:0] nibble_t;
+
+            typedef struct packed {
+                bit [3:0] hi;
+                bit [3:0] lo;
+            } pair_t;
+
+            function automatic int l_byte();
+                byte a;
+                a = 300;
+                l_byte = a * 10;
+            endfunction
+
+            function automatic int l_byte_sign();
+                byte a;
+                a = 200;
+                l_byte_sign = a * 10;
+            endfunction
+
+            function automatic int l_shortint();
+                shortint a;
+                a = 70000;
+                l_shortint = a * 10;
+            endfunction
+
+            function automatic int l_nibble();
+                bit [3:0] a;
+                a = 17;
+                l_nibble = a * 10;
+            endfunction
+
+            function automatic int l_signed_nibble();
+                logic signed [3:0] a;
+                a = 9;
+                l_signed_nibble = a * 10;
+            endfunction
+
+            function automatic int l_negative();
+                bit [7:0] a;
+                a = -1;
+                l_negative = a * 10;
+            endfunction
+
+            function automatic int l_parametric();
+                bit [W-1:0] a;
+                a = 10;
+                l_parametric = a * 10;
+            endfunction
+
+            function automatic int l_typedef();
+                nibble_t a;
+                a = 17;
+                l_typedef = a * 10;
+            endfunction
+
+            function automatic int l_packed_typedef();
+                nibble_t [1:0] a;
+                a = 300;
+                l_packed_typedef = a * 10;
+            endfunction
+
+            function automatic int l_initializer();
+                bit [3:0] a = 17;
+                l_initializer = a * 10;
+            endfunction
+
+            function automatic int l_from_argument(input int x);
+                byte a;
+                a = x;
+                l_from_argument = a * 10;
+            endfunction
+
+            function automatic int l_if(input int x);
+                byte a;
+                if (x == 0) a = 300;
+                else a = 1;
+                l_if = a * 10;
+            endfunction
+
+            function automatic int l_for();
+                byte a;
+                a = 0;
+                for (int i = 0; i < 3; i++) a = a + 100;
+                l_for = a * 10;
+            endfunction
+
+            function automatic int l_case(input int x);
+                byte a;
+                case (x)
+                    0: a = 300;
+                    default: a = 1;
+                endcase
+                l_case = a * 10;
+            endfunction
+
+            function automatic int l_struct_member();
+                pair_t s;
+                s.lo = 17;
+                s.hi = 0;
+                l_struct_member = s.lo * 10;
+            endfunction
+
+            function automatic int l_array_element();
+                bit [3:0] a [2];
+                a[0] = 17;
+                a[1] = 0;
+                l_array_element = a[0] * 10;
+            endfunction
+
+            localparam int L_BYTE = l_byte();
+
+            localparam int L_BYTE_SIGN = l_byte_sign();
+
+            localparam int L_SHORTINT = l_shortint();
+
+            localparam int L_NIBBLE = l_nibble();
+
+            localparam int L_SIGNED_NIBBLE = l_signed_nibble();
+
+            localparam int L_NEGATIVE = l_negative();
+
+            localparam int L_PARAMETRIC = l_parametric();
+
+            localparam int L_TYPEDEF = l_typedef();
+
+            localparam int L_PACKED_TYPEDEF = l_packed_typedef();
+
+            localparam int L_INITIALIZER = l_initializer();
+
+            localparam int L_FROM_ARGUMENT = l_from_argument(300);
+
+            localparam int L_IF = l_if(0);
+
+            localparam int L_FOR = l_for();
+
+            localparam int L_CASE = l_case(0);
+
+            localparam int L_STRUCT_MEMBER = l_struct_member();
+
+            localparam int L_ARRAY_ELEMENT = l_array_element();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("L_BYTE"), 440},
+        {qualified_identifier("L_BYTE_SIGN"), -560},
+        {qualified_identifier("L_SHORTINT"), 44640},
+        {qualified_identifier("L_NIBBLE"), 10},
+        {qualified_identifier("L_SIGNED_NIBBLE"), -70},
+        {qualified_identifier("L_NEGATIVE"), 2550},
+        {qualified_identifier("L_PARAMETRIC"), 20},
+        {qualified_identifier("L_TYPEDEF"), 10},
+        {qualified_identifier("L_PACKED_TYPEDEF"), 440},
+        {qualified_identifier("L_INITIALIZER"), 10},
+        {qualified_identifier("L_FROM_ARGUMENT"), 440},
+        {qualified_identifier("L_IF"), 440},
+        {qualified_identifier("L_FOR"), 440},
+        {qualified_identifier("L_CASE"), 440},
+        {qualified_identifier("L_STRUCT_MEMBER"), 10},
+        {qualified_identifier("L_ARRAY_ELEMENT"), 10}
+    });
+}
+
+TEST(parameter_extraction, constant_function_result_truncation) {
+    // The function result is truncated to the return type, whether it is assigned
+    // through the function name or a return statement.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam W = 3;
+
+            typedef bit [3:0] nibble_t;
+
+            function automatic byte r_byte(input int x);
+                r_byte = x;
+            endfunction
+
+            function automatic byte r_byte_sign(input int x);
+                r_byte_sign = x;
+            endfunction
+
+            function automatic shortint r_shortint(input int x);
+                r_shortint = x;
+            endfunction
+
+            function automatic bit [3:0] r_nibble(input int x);
+                r_nibble = x;
+            endfunction
+
+            function automatic logic signed [3:0] r_signed_nibble(input int x);
+                r_signed_nibble = x;
+            endfunction
+
+            function automatic nibble_t r_typedef(input int x);
+                r_typedef = x;
+            endfunction
+
+            function automatic bit [W-1:0] r_parametric(input int x);
+                r_parametric = x;
+            endfunction
+
+            function automatic byte r_return(input int x);
+                return x;
+            endfunction
+
+            function automatic bit [3:0] r_return_nibble(input int x);
+                return x;
+            endfunction
+
+            function automatic byte r_real_to_byte(input real x);
+                r_real_to_byte = x;
+            endfunction
+
+            localparam int R_BYTE = r_byte(300);
+
+            localparam int R_BYTE_SIGN = r_byte_sign(200);
+
+            localparam int R_SHORTINT = r_shortint(70000);
+
+            localparam int R_NIBBLE = r_nibble(17);
+
+            localparam int R_SIGNED_NIBBLE = r_signed_nibble(9);
+
+            localparam int R_TYPEDEF = r_typedef(17);
+
+            localparam int R_PARAMETRIC = r_parametric(10);
+
+            localparam int R_RETURN = r_return(300);
+
+            localparam int R_RETURN_NIBBLE = r_return_nibble(17);
+
+            localparam int R_REAL_TO_BYTE = r_real_to_byte(299.6);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("R_BYTE"), 44},
+        {qualified_identifier("R_BYTE_SIGN"), -56},
+        {qualified_identifier("R_SHORTINT"), 4464},
+        {qualified_identifier("R_NIBBLE"), 1},
+        {qualified_identifier("R_SIGNED_NIBBLE"), -7},
+        {qualified_identifier("R_TYPEDEF"), 1},
+        {qualified_identifier("R_PARAMETRIC"), 2},
+        {qualified_identifier("R_RETURN"), 44},
+        {qualified_identifier("R_RETURN_NIBBLE"), 1},
+        {qualified_identifier("R_REAL_TO_BYTE"), 44}
+    });
+}
+
+TEST(parameter_extraction, constant_function_result_read_back) {
+    // The function name is a variable of the return type and can be read in the body.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int b_halve(input int x);
+                b_halve = x;
+                b_halve = b_halve / 2;
+            endfunction
+
+            function automatic int b_accumulate(input int x);
+                b_accumulate = 0;
+                for (int i = 0; i < x; i++) b_accumulate = b_accumulate + i;
+            endfunction
+
+            function automatic bit [3:0] r_read_back(input int x);
+                r_read_back = x;
+                r_read_back = r_read_back / 2;
+            endfunction
+
+            localparam int B_HALVE = b_halve(6);
+
+            localparam int B_ACCUMULATE = b_accumulate(4);
+
+            localparam int R_READ_BACK = r_read_back(18);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("B_HALVE"), 3},
+        {qualified_identifier("B_ACCUMULATE"), 6},
+        {qualified_identifier("R_READ_BACK"), 1}
+    });
+}
+
+TEST(parameter_extraction, constant_function_compound_assignment) {
+    // Compound assignments and increments apply their operator to the variable.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int c_add();
+                int a;
+                a = 10;
+                a += 4;
+                c_add = a;
+            endfunction
+
+            function automatic int c_subtract();
+                int a;
+                a = 10;
+                a -= 4;
+                c_subtract = a;
+            endfunction
+
+            function automatic int c_multiply();
+                int a;
+                a = 10;
+                a *= 4;
+                c_multiply = a;
+            endfunction
+
+            function automatic int c_divide();
+                int a;
+                a = 20;
+                a /= 4;
+                c_divide = a;
+            endfunction
+
+            function automatic int c_or();
+                int a;
+                a = 10;
+                a |= 4;
+                c_or = a;
+            endfunction
+
+            function automatic int c_shift();
+                int a;
+                a = 10;
+                a <<= 2;
+                c_shift = a;
+            endfunction
+
+            function automatic int c_increment();
+                int a;
+                a = 10;
+                a++;
+                c_increment = a;
+            endfunction
+
+            function automatic int c_decrement();
+                int a;
+                a = 10;
+                a--;
+                c_decrement = a;
+            endfunction
+
+            function automatic int l_compound();
+                byte a;
+                a = 120;
+                a += 10;
+                l_compound = a;
+            endfunction
+
+            function automatic int l_increment();
+                byte a;
+                a = 127;
+                a++;
+                l_increment = a;
+            endfunction
+
+            function automatic int l_real_compound();
+                int a;
+                a = 3;
+                a += 0.6;
+                l_real_compound = a * 10;
+            endfunction
+
+            function automatic int f_compound();
+                real a;
+                a = 3;
+                a /= 2;
+                f_compound = int'(a * 10.0);
+            endfunction
+
+            function automatic int f_accumulate();
+                real a;
+                a = 0;
+                for (int i = 0; i < 3; i++) a += i;
+                f_accumulate = int'(a / 2 * 10.0);
+            endfunction
+
+            localparam int C_ADD = c_add();
+
+            localparam int C_SUBTRACT = c_subtract();
+
+            localparam int C_MULTIPLY = c_multiply();
+
+            localparam int C_DIVIDE = c_divide();
+
+            localparam int C_OR = c_or();
+
+            localparam int C_SHIFT = c_shift();
+
+            localparam int C_INCREMENT = c_increment();
+
+            localparam int C_DECREMENT = c_decrement();
+
+            localparam int L_COMPOUND = l_compound();
+
+            localparam int L_INCREMENT = l_increment();
+
+            localparam int L_REAL_COMPOUND = l_real_compound();
+
+            localparam int F_COMPOUND = f_compound();
+
+            localparam int F_ACCUMULATE = f_accumulate();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("C_ADD"), 14},
+        {qualified_identifier("C_SUBTRACT"), 6},
+        {qualified_identifier("C_MULTIPLY"), 40},
+        {qualified_identifier("C_DIVIDE"), 5},
+        {qualified_identifier("C_OR"), 14},
+        {qualified_identifier("C_SHIFT"), 40},
+        {qualified_identifier("C_INCREMENT"), 11},
+        {qualified_identifier("C_DECREMENT"), 9},
+        {qualified_identifier("L_COMPOUND"), -126},
+        {qualified_identifier("L_INCREMENT"), -128},
+        {qualified_identifier("L_REAL_COMPOUND"), 40},
+        {qualified_identifier("F_COMPOUND"), 15},
+        {qualified_identifier("F_ACCUMULATE"), 15}
+    });
+}
+
+TEST(parameter_extraction, constant_function_default_arguments) {
+    // An omitted actual takes the default value of the argument.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int d_int(input int v = 5);
+                d_int = v * 10;
+            endfunction
+
+            function automatic int d_second(input int a, input int b = 7);
+                d_second = a * 10 + b;
+            endfunction
+
+            function automatic int a_default(input bit [3:0] v = 17);
+                a_default = v * 10;
+            endfunction
+
+            function automatic real f_argument_default(input real v = 3);
+                f_argument_default = v / 2;
+            endfunction
+
+            localparam int D_INT = d_int();
+
+            localparam int D_SECOND = d_second(2);
+
+            localparam int A_DEFAULT = a_default();
+
+            localparam real F_ARGUMENT_DEFAULT = f_argument_default();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("D_INT"), 50},
+        {qualified_identifier("D_SECOND"), 27},
+        {qualified_identifier("A_DEFAULT"), 10},
+        {qualified_identifier("F_ARGUMENT_DEFAULT"), 1.5}
+    });
+}
+
+TEST(parameter_extraction, constant_function_named_arguments) {
+    // Actuals passed by name bind to the argument of that name.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int n_swapped(input int a, input int b);
+                n_swapped = a * 10 + b;
+            endfunction
+
+            function automatic int a_named(input byte a, input byte b);
+                a_named = a * 1000 + b;
+            endfunction
+
+            localparam int N_SWAPPED = n_swapped(.b(2), .a(1));
+
+            localparam int A_NAMED = a_named(.b(300), .a(1));
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("N_SWAPPED"), 12},
+        {qualified_identifier("A_NAMED"), 1044}
+    });
+}
+
+TEST(parameter_extraction, constant_function_old_style_arguments) {
+    // Arguments declared in the function body are arguments of the function.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int o_int;
+                input int a;
+                input int b;
+                o_int = a * 10 + b;
+            endfunction
+
+            function automatic int a_old_style;
+                input byte v;
+                a_old_style = v * 10;
+            endfunction
+
+            localparam int O_INT = o_int(1, 2);
+
+            localparam int A_OLD_STYLE = a_old_style(300);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("O_INT"), 12},
+        {qualified_identifier("A_OLD_STYLE"), 440}
+    });
+}
+
+TEST(parameter_extraction, constant_function_struct_argument) {
+    // An integer passed to a packed struct argument is readable through its members.
+    auto test_pattern = R"(
+        module test_mod;
+            typedef struct packed {
+                bit [3:0] hi;
+                bit [3:0] lo;
+            } pair_t;
+
+            function automatic int a_struct(input pair_t v);
+                a_struct = v.lo * 100 + v.hi;
+            endfunction
+
+            localparam int A_STRUCT = a_struct(300);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("A_STRUCT"), 1202}
+    });
+}
+
+TEST(parameter_extraction, constant_function_argument_width) {
+    // Arguments with dimensions added to a typedef, or wider than 64 bits, still
+    // convert their actual.
+    auto test_pattern = R"(
+        module test_mod;
+            typedef bit [3:0] nibble_t;
+
+            function automatic int a_packed_typedef(input nibble_t [1:0] v);
+                a_packed_typedef = v * 10;
+            endfunction
+
+            function automatic int a_wide_sign(input bit [99:0] v);
+                a_wide_sign = v[99];
+            endfunction
+
+            localparam int A_PACKED_TYPEDEF = a_packed_typedef(300);
+
+            localparam int A_WIDE_SIGN = a_wide_sign(-1);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("A_PACKED_TYPEDEF"), 440},
+        {qualified_identifier("A_WIDE_SIGN"), 1}
+    });
+}
+
+TEST(parameter_extraction, constant_function_typedef_real) {
+    // A typedef of real behaves as real for locals, arguments and results.
+    auto test_pattern = R"(
+        module test_mod;
+            typedef real real_t;
+
+            function automatic int f_typedef_local();
+                real_t a;
+                a = 3;
+                f_typedef_local = int'(a / 2 * 10.0);
+            endfunction
+
+            function automatic real f_argument_typedef(input real_t v);
+                f_argument_typedef = v / 2;
+            endfunction
+
+            function automatic real_t f_result_typedef(input int v);
+                f_result_typedef = v;
+                f_result_typedef = f_result_typedef / 2;
+            endfunction
+
+            localparam int F_TYPEDEF_LOCAL = f_typedef_local();
+
+            localparam real F_ARGUMENT_TYPEDEF = f_argument_typedef(3);
+
+            localparam real F_RESULT_TYPEDEF = f_result_typedef(3);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("F_TYPEDEF_LOCAL"), 15},
+        {qualified_identifier("F_ARGUMENT_TYPEDEF"), 1.5},
+        {qualified_identifier("F_RESULT_TYPEDEF"), 1.5}
+    });
+}
+
+TEST(parameter_extraction, constant_function_real_array) {
+    // The elements of a real array are real.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int f_array_element();
+                real a [2];
+                a[0] = 3;
+                a[1] = 0;
+                f_array_element = int'(a[0] / 2 * 10.0);
+            endfunction
+
+            localparam int F_ARRAY_ELEMENT = f_array_element();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("F_ARRAY_ELEMENT"), 15}
+    });
+}
+
+TEST(parameter_extraction, constant_function_supported_conversions) {
+    // Conversions in constant functions that must keep working.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam W = 3;
+
+            function automatic int l_byte_unsigned();
+                byte unsigned a;
+                a = 200;
+                l_byte_unsigned = a * 10;
+            endfunction
+
+            function automatic int l_longint_to_int();
+                int a; longint b;
+                b = 64'h1_0000_0005;
+                a = b;
+                l_longint_to_int = a / 1;
+            endfunction
+
+            function automatic int l_bit_range();
+                bit [7:0] a;
+                a = 0;
+                a[1:0] = 7;
+                l_bit_range = a;
+            endfunction
+
+            function automatic int l_real_round_array();
+                int a [2];
+                a[0] = 2.6;
+                a[1] = 0;
+                l_real_round_array = a[0] * 10;
+            endfunction
+
+            function automatic real r_int_to_real_return(input int x);
+                return x;
+            endfunction
+
+            function automatic int a_byte_unsigned(input byte unsigned v);
+                a_byte_unsigned = v * 10;
+            endfunction
+
+            function automatic int a_shortint(input shortint v);
+                a_shortint = v * 10;
+            endfunction
+
+            function automatic longint a_int_unsigned(input int unsigned v);
+                a_int_unsigned = v / 2;
+            endfunction
+
+            function automatic int a_two_dimensions(input bit [1:0][3:0] v);
+                a_two_dimensions = v * 10;
+            endfunction
+
+            function automatic int a_inner(input byte v);
+                a_inner = v * 10;
+            endfunction
+            function automatic int a_nested(input int v);
+                a_nested = a_inner(v + 1);
+            endfunction
+
+            function automatic int a_expression(input byte v);
+                a_expression = v * 10;
+            endfunction
+
+            function automatic int f_local_expression(input int x);
+                real a;
+                a = x + 1;
+                f_local_expression = int'(a / 2 * 10.0);
+            endfunction
+
+            function automatic int f_shortreal();
+                shortreal a;
+                a = 3;
+                f_shortreal = int'(a / 2 * 10.0);
+            endfunction
+
+            function automatic int f_realtime();
+                realtime a;
+                a = 3;
+                f_realtime = int'(a / 2 * 10.0);
+            endfunction
+
+            localparam int L_BYTE_UNSIGNED = l_byte_unsigned();
+
+            localparam int L_LONGINT_TO_INT = l_longint_to_int();
+
+            localparam int L_BIT_RANGE = l_bit_range();
+
+            localparam int L_REAL_ROUND_ARRAY = l_real_round_array();
+
+            localparam real R_INT_TO_REAL_RETURN = r_int_to_real_return(3) / 2;
+
+            localparam int A_BYTE_UNSIGNED = a_byte_unsigned(200);
+
+            localparam int A_SHORTINT = a_shortint(70000);
+
+            localparam int A_INT_UNSIGNED = a_int_unsigned(-1);
+
+            localparam int A_TWO_DIMENSIONS = a_two_dimensions(300);
+
+            localparam int A_NESTED = a_nested(299);
+
+            localparam int A_EXPRESSION = a_expression(W * 100);
+
+            localparam int F_LOCAL_EXPRESSION = f_local_expression(4);
+
+            localparam int F_SHORTREAL = f_shortreal();
+
+            localparam int F_REALTIME = f_realtime();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("L_BYTE_UNSIGNED"), 2000},
+        {qualified_identifier("L_LONGINT_TO_INT"), 5},
+        {qualified_identifier("L_BIT_RANGE"), 3},
+        {qualified_identifier("L_REAL_ROUND_ARRAY"), 30},
+        {qualified_identifier("R_INT_TO_REAL_RETURN"), 1.5},
+        {qualified_identifier("A_BYTE_UNSIGNED"), 2000},
+        {qualified_identifier("A_SHORTINT"), 44640},
+        {qualified_identifier("A_INT_UNSIGNED"), 2147483647},
+        {qualified_identifier("A_TWO_DIMENSIONS"), 440},
+        {qualified_identifier("A_NESTED"), 440},
+        {qualified_identifier("A_EXPRESSION"), 440},
+        {qualified_identifier("F_LOCAL_EXPRESSION"), 25},
+        {qualified_identifier("F_SHORTREAL"), 15},
+        {qualified_identifier("F_REALTIME"), 15}
+    });
+}

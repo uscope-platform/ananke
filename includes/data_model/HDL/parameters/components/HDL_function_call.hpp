@@ -81,9 +81,14 @@ private:
         uint64_t width;
         bool is_signed;
         bool is_real = false;
+        bool is_array = false;
+        // False when the declared width cannot be trusted (unresolved type name)
+        bool exact_width = true;
     };
     // Implicit conversion on assignment to a variable (LRM 6.12.1).
     static void convert_to_target(resolved_parameter &value, const variable_target &target, bool indexed);
+    // An integer takes the width and signedness of the integral variable it is assigned to.
+    static void truncate_to_target(resolved_parameter &value, const variable_target &target);
     // Returns true once a `return` statement has been executed.
     static bool walk_body(
         const std::string &fcn_name,

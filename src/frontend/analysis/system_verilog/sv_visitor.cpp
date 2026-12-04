@@ -2822,6 +2822,9 @@ void sv_visitor::enterVariable_dimension(sv2017::Variable_dimensionContext *ctx)
     bool packed_ctx = false;
     if (auto *dt = dynamic_cast<sv2017::Data_typeContext *>(ctx->parent)) {
         if (dt->data_type_primitive()) packed_ctx = true;
+        // Dimensions written after a type name are packed ones too. Only
+        // function locals rely on it so far.
+        else if (dt->package_or_class_scoped_path() && in_function_var_decl) packed_ctx = true;
     } else if (dynamic_cast<sv2017::Enum_base_typeContext *>(ctx->parent)) {
         packed_ctx = true;
     }

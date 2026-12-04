@@ -79,6 +79,18 @@ void HDL_function_call::convert_to_target(resolved_parameter &value, const varia
     }
 }
 
+void HDL_function_call::truncate_to_target(resolved_parameter &value, const variable_target &target) {
+    if (target.is_real || !target.exact_width || !value.is_integer()) return;
+    auto result = value.get_integer();
+    // A narrow value always fits a target wider than its storage.
+    if (target.width > 64 && !result.is_wide()) return;
+    result = target.is_signed ? type_cast_engine::to_signed(result, target.width)
+                              : type_cast_engine::to_unsigned(result, target.width);
+    result.set_size(static_cast<int64_t>(target.width));
+    result.set_signed(target.is_signed);
+    value = resolved_parameter(result);
+}
+
 // Applies one assignment target: the function-name, struct-field and
 // general branches of the former inline chain (early `continue`s become
 // early `return`s). Shared by single-target statements and, per member, by
@@ -588,9 +600,17 @@ bool HDL_function_call::walk_body(
             }
             const qualified_identifier &target = targets.empty() ? no_target : targets.front();
             const std::shared_ptr<Expression_base> &index = indices.empty() ? no_index : indices.front();
-            if (val.has_value() && target.is_bare()) {
-                if (auto shape = variable_targets.find(target.get_name()); shape != variable_targets.end())
+            const auto instance = target.get_instance();
+            if (val.has_value() && instance.size() <= 1) {
+                // Struct members are recorded as "variable.member"
+                const auto key = instance.empty() ? target.get_name() : instance.front() + "." + target.get_name();
+                if (auto shape = variable_targets.find(key); shape != variable_targets.end()) {
                     convert_to_target(val.value(), shape->second, index != nullptr);
+                    // An index selects an element only in an array; the
+                    // function result is left to its own conversion.
+                    if (key != fcn_name && (!index || shape->second.is_array))
+                        truncate_to_target(val.value(), shape->second);
+                }
             }
             apply_member_assignment(fcn_name, target, index, asgn->get_value(), val, ctx,
                                     value_map, size_map, rt, expected_type);
@@ -813,7 +833,15 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         uint64_t width = 0;
         if (!resolved->packed_sizes.empty()) width = packed_width(*resolved);
         else if (simple.get_packed_dimensions().empty()) width = 1;
-        if (width > 0) variable_targets[name] = {width, type->as<HDL_simple_type>().get_signed()};
+        if (width == 0) return;
+        // Any other name is a type that could not be resolved
+        static const std::set<std::string> integral_names = {
+            "", "implicit", "bit", "logic", "reg", "byte", "shortint", "int", "longint", "integer", "time"};
+        auto &target = variable_targets[name];
+        target = {width, simple.get_signed()};
+        target.is_array = !resolved->unpacked_sizes.empty();
+        target.exact_width = integral_names.contains(simple.get_type_name())
+            && !(resolved->packed_sizes.empty() && simple.get_type_name().empty() && !simple.get_signed());
     };
     // Passing an argument is an assignment to it, so actuals convert too.
     for (const auto &arg : arg_names) {
@@ -821,20 +849,16 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         const auto shape = variable_targets.find(arg);
         const auto bound = call_ctx.find(qualified_identifier(arg));
         if (shape == variable_targets.end() || bound == call_ctx.end()) continue;
-        const auto &target = shape->second;
-        convert_to_target(bound->second, target, false);
-        if (target.is_real || !bound->second.is_integer()) continue;
-        auto value = bound->second.get_integer();
-        // A narrow value always fits a target wider than its storage.
-        if (target.width > 64 && !value.is_wide()) continue;
-        value = target.is_signed ? type_cast_engine::to_signed(value, target.width)
-                                 : type_cast_engine::to_unsigned(value, target.width);
-        value.set_size(static_cast<int64_t>(target.width));
-        value.set_signed(target.is_signed);
-        bound->second = resolved_parameter(value);
+        convert_to_target(bound->second, shape->second, false);
+        truncate_to_target(bound->second, shape->second);
     }
     for (const auto &local : linked_->get_local_variables()) {
-        if (local) record_variable(local->get_name(), local->get_type());
+        if (!local || !local->get_type()) continue;
+        record_variable(local->get_name(), local->get_type());
+        if (local->get_type()->is<HDL_struct_type>()) {
+            for (const auto &member : local->get_type()->as<HDL_struct_type>().member)
+                record_variable(local->get_name() + "." + member.name, member.type);
+        }
     }
     // Built-in integral return types are not recorded on the definition.
     if (!linked_->get_return_type()) variable_targets[function_name] = {64, true};
