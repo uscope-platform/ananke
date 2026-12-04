@@ -3094,6 +3094,9 @@ void sv_visitor::exitFunction_declaration(sv2017::Function_declarationContext *c
             if (dt && dt->package_or_class_scoped_path()) {
                 ret_type_name = dt->package_or_class_scoped_path()->getText();
                 f_factory.set_return_type_name(ret_type_name);
+            } else if (auto *primitive = dt ? dt->data_type_primitive() : nullptr;
+                       primitive && primitive->non_integer_type()) {
+                f_factory.set_return_type(Type_engine::create_primitive_type(primitive->non_integer_type()->getText()));
             }
         }
     }

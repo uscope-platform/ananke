@@ -70,6 +70,8 @@ public:
     }
     std::shared_ptr<hdl_statement_base> pop_last() { return f.pop_last(); }
     hdl_function_statement get_function();
+    // Built-in return types; typedef names are resolved by the enclosing scope.
+    void set_return_type(const std::shared_ptr<hdl_type> &t) { f.set_return_type(t); }
     void set_return_type_name(const std::string &n) { return_type_name = n; }
     std::string get_return_type_name() const { return return_type_name; }
     bool is_active()const{return active;}

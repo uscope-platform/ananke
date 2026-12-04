@@ -60,6 +60,10 @@ void collect_body_loop_vars(
         }
     }
 }
+
+bool returns_real(const std::shared_ptr<hdl_type> &return_type) {
+    return return_type && return_type->is<HDL_simple_type>() && return_type->as<HDL_simple_type>().get_real();
+}
 }
 
 // Applies one assignment target: the function-name, struct-field and
@@ -79,6 +83,14 @@ void HDL_function_call::apply_member_assignment(
     const std::optional<resolved_type> &expected_type
 ) {
     if (target.get_instance().empty() && target.get_name() == fcn_name) {
+        if (returns_real(rt)) {
+            // A real result has no bits to place in the return slots: it is
+            // kept as a variable named after the function.
+            if (!val.has_value() || index) return;
+            if (val->is_real()) ctx[target] = val.value();
+            else if (val->is_integer()) ctx[target] = resolved_parameter(val->get_integer().to_double());
+            return;
+        }
         if (!val.has_value()) {
             // return <struct-local>: the whole struct was never
             // entered as one value, but its per-field assigns live in
@@ -764,7 +776,16 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     // through linked_: per-site state lives in call_ctx and the maps below.
     std::map<int64_t, hdl_integer> value_map;
     std::map<int64_t, int64_t> size_map;
+    const bool real_result = returns_real(linked_->get_return_type());
+    // Only the body may define the result, never a caller name that matches.
+    if (real_result) call_ctx.erase(qualified_identifier(function_name));
     walk_body(function_name, linked_->get_body(), call_ctx, value_map, size_map, linked_->get_return_type(), expected_type, local_widths);
+
+    if (real_result) {
+        auto result = call_ctx.find(qualified_identifier(function_name));
+        if (result == call_ctx.end()) return std::unexpected{missing_value};
+        return result->second;
+    }
 
     if (value_map.empty()) return std::unexpected{missing_value};
 

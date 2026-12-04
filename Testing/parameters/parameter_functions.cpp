@@ -3080,7 +3080,34 @@ TEST(parameter_extraction, real_return_value_function) {
                 half = real'(v) / 2.0;
             endfunction
 
+            function real from_integer(input int v);
+                from_integer = v;
+            endfunction
+
+            function real returned(input int v);
+                if (v > 2) return 0.25 * v;
+                else return 0.5;
+            endfunction
+
+            function real accumulate(input int n);
+                accumulate = 0.0;
+                for (int i = 0; i < n; i++) begin
+                    accumulate = accumulate + half(1);
+                end
+            endfunction
+
+            function int scaled(input int v);
+                real r;
+                r = half(v) * 10.0;
+                scaled = int'(r);
+            endfunction
+
             localparam real TEST_HALF = half(3);
+            localparam real TEST_FROM_INTEGER = from_integer(7);
+            localparam real TEST_RETURN = returned(3);
+            localparam real TEST_ELSE = returned(1);
+            localparam real TEST_ACCUMULATE = accumulate(3);
+            localparam int TEST_SCALED = scaled(5);
         endmodule
     )";
 
@@ -3093,7 +3120,12 @@ TEST(parameter_extraction, real_return_value_function) {
     auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("TEST_HALF"), 1.5}
+        {qualified_identifier("TEST_HALF"), 1.5},
+        {qualified_identifier("TEST_FROM_INTEGER"), 7.0},
+        {qualified_identifier("TEST_RETURN"), 0.75},
+        {qualified_identifier("TEST_ELSE"), 0.5},
+        {qualified_identifier("TEST_ACCUMULATE"), 1.5},
+        {qualified_identifier("TEST_SCALED"), 25}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));
