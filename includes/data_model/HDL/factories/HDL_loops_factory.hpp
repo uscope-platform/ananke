@@ -61,6 +61,8 @@ public:
     void advance_phase();
     void add_body_stmt(const std::shared_ptr<hdl_statement_base> &stmt);
     void set_operation(const Expression_v2::expression_operator &op);
+    // `i op= x` as the loop step.
+    void set_step_operator(Expression_v2::expression_operator op) { step_operator = op; }
 
     bool in_body() const {return active && loop_phase == body;}
 private:
@@ -73,6 +75,7 @@ private:
         Expression_v2 current_expression;
         loop_phase_t loop_phase = init;
         bool end_cond_valid = false;
+        Expression_v2::expression_operator step_operator = Expression_v2::none;
         capture_form_t capture = for_form;
         std::shared_ptr<hdl_while_statement> while_stmt;
         std::shared_ptr<hdl_repeat_statement> repeat_stmt;
@@ -87,6 +90,7 @@ private:
 
     loop_phase_t loop_phase = init;
     bool end_cond_valid = false;
+    Expression_v2::expression_operator step_operator = Expression_v2::none;
     bool active = false;
     capture_form_t capture = for_form;
     std::shared_ptr<hdl_while_statement> while_stmt;

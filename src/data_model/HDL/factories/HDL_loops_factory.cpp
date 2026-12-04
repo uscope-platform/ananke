@@ -26,6 +26,7 @@ void HDL_loops_factory::new_loop(capture_form_t form) {
     // context that swallows the finished top-level loop.
     if (active) push_frame();
     end_cond_valid = false;
+    step_operator = Expression_v2::none;
     active = true;
     capture = form;
     while_stmt = form == while_form ? std::make_shared<hdl_while_statement>() : nullptr;
@@ -47,6 +48,7 @@ void HDL_loops_factory::push_frame() {
     frame.loop_phase = loop_phase;
     frame.end_cond_valid = end_cond_valid;
     frame.capture = capture;
+    frame.step_operator = step_operator;
     frame.while_stmt = while_stmt;
     frame.repeat_stmt = repeat_stmt;
     frame.do_stmt = do_stmt;
@@ -64,6 +66,7 @@ void HDL_loops_factory::pop_frame() {
     loop_phase = frame.loop_phase;
     end_cond_valid = frame.end_cond_valid;
     capture = frame.capture;
+    step_operator = frame.step_operator;
     while_stmt = frame.while_stmt;
     repeat_stmt = frame.repeat_stmt;
     do_stmt = frame.do_stmt;
@@ -77,6 +80,7 @@ void HDL_loops_factory::clear() {
     repeat_stmt.reset();
     do_stmt.reset();
     capture = for_form;
+    step_operator = Expression_v2::none;
     current_expression = Expression_v2();
     loop_phase = init;
     end_cond_valid = false;
@@ -154,6 +158,14 @@ void HDL_loops_factory::set_phase(loop_phase_t p) {
         }
         current_expression = Expression_v2();
     } else if(p==body) {
+        if (step_operator != Expression_v2::none && _statement.get_init()) {
+            Expression_v2 step_value;
+            step_value.set_lhs(std::make_shared<Identifier_token>(qualified_identifier(_statement.get_init()->get_name())));
+            step_value.set_operation(step_operator);
+            step_value.set_rhs(Expression_v2::unwrap(current_expression));
+            current_expression = step_value;
+        }
+        step_operator = Expression_v2::none;
         _statement.set_iteration(std::make_shared<Expression_v2>(current_expression));
         current_expression = Expression_v2();
     }

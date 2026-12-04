@@ -247,6 +247,13 @@ public:
     void exitFor_step(sv2017::For_stepContext *ctx) override;
 
     void enterInc_or_dec_expressionPost(sv2017::Inc_or_dec_expressionPostContext *ctx) override;
+    void exitInc_or_dec_expressionPost(sv2017::Inc_or_dec_expressionPostContext *ctx) override;
+    void enterInc_or_dec_expressionPre(sv2017::Inc_or_dec_expressionPreContext *ctx) override;
+    void exitInc_or_dec_expressionPre(sv2017::Inc_or_dec_expressionPreContext *ctx) override;
+    void capture_increment_step(sv2017::Variable_lvalueContext *target, sv2017::Inc_or_dec_operatorContext *op);
+    void finish_increment_statement(antlr4::ParserRuleContext *ctx, sv2017::Inc_or_dec_operatorContext *op);
+    // Hands a completed function body assignment to the enclosing conditional or loop.
+    void route_function_assignment();
 
     void exitBlocking_assignment(sv2017::Blocking_assignmentContext *ctx) override;
 

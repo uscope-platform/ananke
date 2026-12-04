@@ -65,6 +65,10 @@ public:
     void mark_lvalue_selected() { if (!in_concat) pending_lhs_select = true; }
     void start_body(){phase = body;}
     void finish_assignment();
+    // `a op= b` assigns `a op b`: the target is read back when the statement finishes.
+    void set_compound_operator(Expression_v2::expression_operator op) { compound_operator = op; }
+    // `a++` and `a--` as statements.
+    void finish_increment(Expression_v2::expression_operator op);
     void add_loop(const std::shared_ptr<hdl_loop_statement> &ls) {
         f.add_statement(ls);
     }
@@ -127,6 +131,10 @@ public:
     void set_operation(Expression_v2::expression_operator op);
 
 private:
+    // The current assignment target as an operand, with its element or bit selection.
+    // Null when the selection cannot be read back.
+    std::shared_ptr<Expression_base> read_target() const;
+
     template<typename T>
     T* top_as() {
         if (consumer_stack.empty()) return nullptr;
@@ -153,6 +161,7 @@ private:
     bool lvalue_open = false;
     // The pending assignment comes from a `return` statement.
     bool pending_return = false;
+    Expression_v2::expression_operator compound_operator = Expression_v2::none;
     std::shared_ptr<Expression_base> pending_lhs_index;
     // A [...] select was seen on the single-target lvalue, whether or not its
     // index survived as an expression (range selects with non-literal bounds

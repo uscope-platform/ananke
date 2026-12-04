@@ -24,6 +24,7 @@
 #include "data_model/HDL/factories/parameters/call_argument_frame.hpp"
 
 void HDL_functions_factory::start_assignment(const qualified_identifier &n) {
+    compound_operator = Expression_v2::none;
     // A fresh lvalue supersedes any frame left open by an aborted statement.
     pending_concat_targets.clear();
     in_concat = false;
@@ -35,6 +36,7 @@ void HDL_functions_factory::start_assignment(const qualified_identifier &n) {
 }
 
 void HDL_functions_factory::start_concat_lvalue() {
+    compound_operator = Expression_v2::none;
     pending_concat_targets.clear();
     pending_return = false;
     in_concat = true;
@@ -46,6 +48,7 @@ void HDL_functions_factory::add_concat_target(const qualified_identifier &n, con
 }
 
 void HDL_functions_factory::start_return() {
+    compound_operator = Expression_v2::none;
     pending_concat_targets.clear();
     in_concat = false;
     current_assigned_variable = qualified_identifier(f.get_name());
@@ -128,6 +131,24 @@ void HDL_functions_factory::finish_assignment() {
         }
     }
 
+    if (compound_operator != Expression_v2::none) {
+        const auto operand = read_target();
+        auto combined = std::make_shared<Expression_v2>();
+        combined->set_lhs(operand);
+        combined->set_operation(compound_operator);
+        combined->set_rhs(val);
+        val = combined;
+        compound_operator = Expression_v2::none;
+        if (!operand) {
+            // Dropped rather than recorded as a plain assignment of the operand.
+            pending_concat_targets.clear();
+            in_concat = false;
+            current_lhs_index = nullptr;
+            current_lhs_select = false;
+            return;
+        }
+    }
+
     auto stmt = std::make_shared<hdl_assignment_statement>();
     if (in_concat) {
         std::vector<qualified_identifier> targets;
@@ -159,6 +180,28 @@ void HDL_functions_factory::finish_assignment() {
     f.add_statement(stmt);
     current_lhs_index = nullptr;
     current_lhs_select = false;
+}
+
+std::shared_ptr<Expression_base> HDL_functions_factory::read_target() const {
+    if (in_concat) {
+        // Only a single target with literal range bounds is one value to read.
+        if (pending_concat_targets.size() != 1 || !pending_concat_targets.front().select.has_bounds()) return nullptr;
+        const auto &member = pending_concat_targets.front();
+        auto operand = std::make_shared<Identifier_token>(member.target);
+        operand->set_range(std::make_shared<Numeric_token>(std::to_string(member.select.hi)),
+                           std::make_shared<Numeric_token>(std::to_string(member.select.lo)));
+        return operand;
+    }
+    if (current_lhs_select && !current_lhs_index) return nullptr;
+    auto operand = std::make_shared<Identifier_token>(current_assigned_variable);
+    if (current_lhs_index) operand->add_array_index(current_lhs_index);
+    return operand;
+}
+
+void HDL_functions_factory::finish_increment(Expression_v2::expression_operator op) {
+    compound_operator = op;
+    assignment_value = std::make_shared<Numeric_token>("1");
+    finish_assignment();
 }
 
 hdl_function_statement HDL_functions_factory::get_function() {

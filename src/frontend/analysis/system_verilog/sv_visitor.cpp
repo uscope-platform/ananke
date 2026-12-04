@@ -3235,7 +3235,20 @@ void sv_visitor::exitLoop_statement(sv2017::Loop_statementContext *ctx) {
 
 void sv_visitor::exitStatement_item(sv2017::Statement_itemContext *ctx) {}
 
-void sv_visitor::exitAssignment_operator(sv2017::Assignment_operatorContext *ctx) {}
+void sv_visitor::exitAssignment_operator(sv2017::Assignment_operatorContext *ctx) {
+    if (!f_factory.is_active()) return;
+    static const std::map<std::string, Expression_v2::expression_operator> compound_operators = {
+        {"+=", Expression_v2::add}, {"-=", Expression_v2::subtract},
+        {"*=", Expression_v2::multiply}, {"/=", Expression_v2::divide}, {"%=", Expression_v2::modulo},
+        {"&=", Expression_v2::bitwise_and}, {"|=", Expression_v2::bitwise_or}, {"^=", Expression_v2::bitwise_xor},
+        {"<<=", Expression_v2::logic_shift_left}, {">>=", Expression_v2::logic_shift_right},
+        {"<<<=", Expression_v2::arithmetic_shift_left}, {">>>=", Expression_v2::arithmetic_shift_right}
+    };
+    const auto op = compound_operators.find(ctx->getText());
+    if (op == compound_operators.end()) return;
+    if (loops_factory.in_step_expression()) loops_factory.set_step_operator(op->second);
+    else f_factory.set_compound_operator(op->second);
+}
 
 
 void sv_visitor::enterFor_initialization(sv2017::For_initializationContext *ctx) {
@@ -3297,18 +3310,44 @@ void sv_visitor::exitFor_step(sv2017::For_stepContext *ctx) {
     }
 }
 
+void sv_visitor::capture_increment_step(
+    sv2017::Variable_lvalueContext *target, sv2017::Inc_or_dec_operatorContext *op) {
+    if (!f_factory.is_active() || !loops_factory.in_definition()) return;
+    loops_factory.add_component(sv_parsing_helpers::make_value(target->getText()));
+    loops_factory.set_operation(op->INCR() ? Expression_v2::add : Expression_v2::subtract);
+    loops_factory.add_component(std::make_shared<Numeric_token>("1"));
+}
+
+void sv_visitor::finish_increment_statement(antlr4::ParserRuleContext *ctx, sv2017::Inc_or_dec_operatorContext *op) {
+    // Increments used inside a larger expression are not statements of their own.
+    if (!f_factory.is_active() || !dynamic_cast<sv2017::Statement_itemContext *>(ctx->parent)) return;
+    f_factory.finish_increment(op->INCR() ? Expression_v2::add : Expression_v2::subtract);
+    route_function_assignment();
+}
+
 void sv_visitor::enterInc_or_dec_expressionPost(sv2017::Inc_or_dec_expressionPostContext *ctx) {
-    if(f_factory.is_active()) {
-        if(loops_factory.in_definition()) {
-            auto name = ctx->variable_lvalue()->getText();
-            loops_factory.add_component(sv_parsing_helpers::make_value(name));
-            if(ctx->inc_or_dec_operator()->INCR()){
-                loops_factory.set_operation(Expression_v2::add);
-            } else if(ctx->inc_or_dec_operator()->DECR()){
-                loops_factory.set_operation(Expression_v2::subtract);
-            }
-            loops_factory.add_component(std::make_shared<Numeric_token>("1"));
-        }
+    capture_increment_step(ctx->variable_lvalue(), ctx->inc_or_dec_operator());
+}
+
+void sv_visitor::exitInc_or_dec_expressionPost(sv2017::Inc_or_dec_expressionPostContext *ctx) {
+    finish_increment_statement(ctx, ctx->inc_or_dec_operator());
+}
+
+void sv_visitor::enterInc_or_dec_expressionPre(sv2017::Inc_or_dec_expressionPreContext *ctx) {
+    capture_increment_step(ctx->variable_lvalue(), ctx->inc_or_dec_operator());
+}
+
+void sv_visitor::exitInc_or_dec_expressionPre(sv2017::Inc_or_dec_expressionPreContext *ctx) {
+    finish_increment_statement(ctx, ctx->inc_or_dec_operator());
+}
+
+void sv_visitor::route_function_assignment() {
+    if (conditionals_factory.is_active()) {
+        auto last = f_factory.pop_last();
+        if (last) conditionals_factory.add_statement(last);
+    } else if (loops_factory.in_loop() && loops_factory.in_body()) {
+        auto last = f_factory.pop_last();
+        if (last) loops_factory.add_body_stmt(last);
     }
 }
 
@@ -3324,13 +3363,7 @@ void sv_visitor::exitBlocking_assignment(sv2017::Blocking_assignmentContext *ctx
     }
     if(f_factory.is_active()) {
         f_factory.finish_assignment();
-        if (conditionals_factory.is_active()) {
-            auto last = f_factory.pop_last();
-            if (last) conditionals_factory.add_statement(last);
-        } else if (loops_factory.in_loop() && loops_factory.in_body()) {
-            auto last = f_factory.pop_last();
-            if (last) loops_factory.add_body_stmt(last);
-        }
+        route_function_assignment();
     }
 
 }

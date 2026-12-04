@@ -3882,6 +3882,105 @@ TEST(parameter_extraction, constant_function_compound_assignment) {
     // Compound assignments and increments apply their operator to the variable.
     auto test_pattern = R"(
         module test_mod;
+            function automatic int c_modulo();
+                int a;
+                a = 11;
+                a %= 4;
+                c_modulo = a;
+            endfunction
+
+            function automatic int c_and();
+                int a;
+                a = 6;
+                a &= 3;
+                c_and = a;
+            endfunction
+
+            function automatic int c_xor();
+                int a;
+                a = 6;
+                a ^= 3;
+                c_xor = a;
+            endfunction
+
+            function automatic int c_shift_right();
+                int a;
+                a = -16;
+                a >>>= 2;
+                c_shift_right = a;
+            endfunction
+
+            function automatic int c_expression();
+                int a;
+                a = 10;
+                a *= 2 + 3;
+                c_expression = a;
+            endfunction
+
+            function automatic int c_pre_increment();
+                int a;
+                a = 10;
+                ++a;
+                --a;
+                ++a;
+                c_pre_increment = a;
+            endfunction
+
+            function automatic int c_element();
+                int a [2];
+                a[0] = 1;
+                a[1] = 10;
+                a[1] += 5;
+                a[1]++;
+                c_element = a[1] * 10 + a[0];
+            endfunction
+
+            function automatic int c_bit_range();
+                bit [7:0] a;
+                a = 8'h25;
+                a[7:4] += 3;
+                c_bit_range = a;
+            endfunction
+
+            function automatic int c_in_loop();
+                c_in_loop = 0;
+                for (int i = 0; i < 4; i++) begin
+                    int n;
+                    n = i;
+                    n++;
+                    c_in_loop = n;
+                end
+            endfunction
+
+            function automatic int c_in_branch();
+                int a;
+                a = 1;
+                if (a == 1) a += 2;
+                else a++;
+                c_in_branch = a;
+            endfunction
+
+            function automatic int c_step();
+                int n;
+                n = 0;
+                for (int i = 0; i < 10; i += 2) n = i;
+                c_step = n;
+            endfunction
+
+            function automatic int c_step_multiply();
+                int n;
+                n = 0;
+                for (int i = 1; i < 20; i *= 3) n = i;
+                c_step_multiply = n;
+            endfunction
+
+            function automatic int c_step_pre();
+                int n;
+                n = 0;
+                for (int i = 0; i < 5; ++i) n = i;
+                c_step_pre = n;
+            endfunction
+
             function automatic int c_add();
                 int a;
                 a = 10;
@@ -3998,10 +4097,36 @@ TEST(parameter_extraction, constant_function_compound_assignment) {
             localparam int F_COMPOUND = f_compound();
 
             localparam int F_ACCUMULATE = f_accumulate();
+            localparam int C_MODULO = c_modulo();
+            localparam int C_AND = c_and();
+            localparam int C_XOR = c_xor();
+            localparam int C_SHIFT_RIGHT = c_shift_right();
+            localparam int C_EXPRESSION = c_expression();
+            localparam int C_PRE_INCREMENT = c_pre_increment();
+            localparam int C_ELEMENT = c_element();
+            localparam int C_BIT_RANGE = c_bit_range();
+            localparam int C_IN_LOOP = c_in_loop();
+            localparam int C_IN_BRANCH = c_in_branch();
+            localparam int C_STEP = c_step();
+            localparam int C_STEP_MULTIPLY = c_step_multiply();
+            localparam int C_STEP_PRE = c_step_pre();
         endmodule
     )";
 
     check_constant_function_values(test_pattern, {
+        {qualified_identifier("C_MODULO"), 3},
+        {qualified_identifier("C_AND"), 2},
+        {qualified_identifier("C_XOR"), 5},
+        {qualified_identifier("C_SHIFT_RIGHT"), -4},
+        {qualified_identifier("C_EXPRESSION"), 50},
+        {qualified_identifier("C_PRE_INCREMENT"), 11},
+        {qualified_identifier("C_ELEMENT"), 161},
+        {qualified_identifier("C_BIT_RANGE"), 85},
+        {qualified_identifier("C_IN_LOOP"), 4},
+        {qualified_identifier("C_IN_BRANCH"), 3},
+        {qualified_identifier("C_STEP"), 8},
+        {qualified_identifier("C_STEP_MULTIPLY"), 9},
+        {qualified_identifier("C_STEP_PRE"), 4},
         {qualified_identifier("C_ADD"), 14},
         {qualified_identifier("C_SUBTRACT"), 6},
         {qualified_identifier("C_MULTIPLY"), 40},
