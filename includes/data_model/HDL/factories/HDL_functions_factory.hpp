@@ -148,6 +148,8 @@ private:
     // selection_depth at the start of each open range read.
     std::vector<int> range_selection_depths;
     bool lvalue_open = false;
+    // The pending assignment comes from a `return` statement.
+    bool pending_return = false;
     std::shared_ptr<Expression_base> pending_lhs_index;
     // A [...] select was seen on the single-target lvalue, whether or not its
     // index survived as an expression (range selects with non-literal bounds

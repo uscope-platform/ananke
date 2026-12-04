@@ -39,7 +39,7 @@ void hdl_assignment_statement::propagate_function(const hdl_function_def_ptr &de
 
 bool hdl_assignment_statement::equals(const hdl_statement_base& other) const {
     const auto& rhs = static_cast<const hdl_assignment_statement&>(other);
-    if (!lvalue.equals(rhs.lvalue)) return false;
+    if (is_return != rhs.is_return || !lvalue.equals(rhs.lvalue)) return false;
     return (!value && !rhs.value) || (value && rhs.value && *value == *rhs.value);
 }
 

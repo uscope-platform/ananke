@@ -542,7 +542,7 @@ void HDL_function_call::propagate_function(const hdl_function_def_ptr &def) {
     }
 }
 
-void HDL_function_call::walk_body(
+bool HDL_function_call::walk_body(
     const std::string &fcn_name,
     const std::vector<std::shared_ptr<hdl_statement_base>> &stmts,
     std::map<qualified_identifier, resolved_parameter> &ctx,
@@ -576,6 +576,7 @@ void HDL_function_call::walk_body(
             const std::shared_ptr<Expression_base> &index = indices.empty() ? no_index : indices.front();
             apply_member_assignment(fcn_name, target, index, asgn->get_value(), val, ctx,
                                     value_map, size_map, rt, expected_type);
+            if (asgn->get_return()) return true;
         } else if (auto loop = std::dynamic_pointer_cast<hdl_loop_statement>(stmt)) {
             if (!loop->get_init()) {
                 spdlog::warn("loop construct cannot be evaluated in constant function, it will be skipped");
@@ -586,7 +587,7 @@ void HDL_function_call::walk_body(
             for (auto &idx : indices) {
                 auto loop_ctx = ctx;
                 loop_ctx[loop_var] = resolved_parameter(idx);
-                walk_body(fcn_name, loop->get_body(), loop_ctx, value_map, size_map, rt, expected_type, local_widths);
+                const bool returned = walk_body(fcn_name, loop->get_body(), loop_ctx, value_map, size_map, rt, expected_type, local_widths);
                 // Scalar updates (locals, accumulators) must survive into
                 // later iterations: loop_ctx is per-iteration scratch, while
                 // return-target writes already persist via value_map. Only
@@ -595,6 +596,7 @@ void HDL_function_call::walk_body(
                     if (key == loop_var) continue;
                     ctx[key] = val;
                 }
+                if (returned) return true;
             }
         } else if (auto while_loop = std::dynamic_pointer_cast<hdl_while_statement>(stmt)) {
             if (!while_loop->get_end_condition()) continue;
@@ -608,7 +610,8 @@ void HDL_function_call::walk_body(
                                  MAX_SEQUENTIAL_ITERATIONS);
                     break;
                 }
-                walk_body(fcn_name, while_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths);
+                if (walk_body(fcn_name, while_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                    return true;
                 iteration_count++;
             }
         } else if (auto repeat_loop = std::dynamic_pointer_cast<hdl_repeat_statement>(stmt)) {
@@ -622,7 +625,8 @@ void HDL_function_call::walk_body(
                 reps = MAX_SEQUENTIAL_ITERATIONS;
             }
             for (int64_t i = 0; i < reps; i++) {
-                walk_body(fcn_name, repeat_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths);
+                if (walk_body(fcn_name, repeat_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                    return true;
             }
         } else if (auto do_loop = std::dynamic_pointer_cast<hdl_do_while_statement>(stmt)) {\
             int64_t iteration_count = 0;
@@ -632,7 +636,8 @@ void HDL_function_call::walk_body(
                                  MAX_SEQUENTIAL_ITERATIONS);
                     break;
                 }
-                walk_body(fcn_name, do_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths);
+                if (walk_body(fcn_name, do_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                    return true;
                 iteration_count++;
                 if (do_loop->get_end_condition()) {
                     auto cond = do_loop->get_end_condition()->evaluate(ctx, expected_type);
@@ -649,15 +654,18 @@ void HDL_function_call::walk_body(
                     auto result = branch.condition->evaluate(ctx, expected_type);
                     if (result.has_value() && result.value().is_integer() && result.value().get_integer() != 0) {
                         matched = true;
-                        walk_body(fcn_name, branch.body, ctx, value_map, size_map, rt, expected_type, local_widths);
+                        if (walk_body(fcn_name, branch.body, ctx, value_map, size_map, rt, expected_type, local_widths))
+                            return true;
                         break;
                     }
                 }
             }
-            if (!matched)
-                walk_body(fcn_name, cond->get_else_body(), ctx, value_map, size_map, rt, expected_type, local_widths);
+            if (!matched &&
+                walk_body(fcn_name, cond->get_else_body(), ctx, value_map, size_map, rt, expected_type, local_widths))
+                return true;
         }
     }
+    return false;
 }
 
 std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(const std::map<qualified_identifier, resolved_parameter> &context, const std::optional<resolved_type> &expected_type) {

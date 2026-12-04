@@ -53,13 +53,18 @@ public:
     void set_value(const std::shared_ptr<Expression_base>& v) { value = v; }
     std::shared_ptr<Expression_base> get_value() const { return value; }
 
+    // `return expr;`: assigns the function result and leaves the function.
+    void set_return(bool r) { is_return = r; }
+    bool get_return() const { return is_return; }
+
     template<class Archive>
     void serialize( Archive & ar ) {
-        ar(lvalue, value);
+        ar(lvalue, value, is_return);
     }
 private:
     hdl_lvalue lvalue;
     std::shared_ptr<Expression_base> value;
+    bool is_return = false;
 };
 
 #endif //ANANKE_HDL_ASSIGNMENT_STATEMENT_HPP

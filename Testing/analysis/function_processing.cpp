@@ -258,6 +258,7 @@ TEST(function_processing, comparison_against_ternary) {
 
     auto ret = std::make_shared<hdl_assignment_statement>();
     ret->set_target("check_lt");
+    ret->set_return(true);
     ret->set_value(std::make_shared<Identifier_token>(qualified_identifier("x")));
     check_f.add_statement(ret);
 
@@ -836,6 +837,7 @@ TEST(function_processing, repro_sformat_in_function_body) {
 
     auto s_ret = std::make_shared<hdl_assignment_statement>();
     s_ret->set_target("convert2string");
+    s_ret->set_return(true);
     s_ret->set_value(std::make_shared<Identifier_token>(qualified_identifier("image")));
     check_f.add_statement(s_ret);
 
@@ -1349,6 +1351,7 @@ TEST(function_processing, return_statement_in_function) {
 
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_target("compute");
+    stmt->set_return(true);
     stmt->set_value(ret);
     check_f.add_statement(stmt);
 

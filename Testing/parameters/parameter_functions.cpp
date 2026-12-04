@@ -2495,6 +2495,7 @@ endinterface
     foo.add_argument("x");
     auto ret = std::make_shared<hdl_assignment_statement>();
     ret->set_target("foo");
+    ret->set_return(true);
     Expression_v2 sum;
     sum.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("x")));
     sum.set_rhs(std::make_shared<Numeric_token>("1"));
@@ -3199,5 +3200,55 @@ TEST(parameter_extraction, parametric_range_select_expression_bounds) {
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));
         EXPECT_EQ(value, defaults.at(name)) << testing::PrintToString(value);
+    }
+}
+
+
+TEST(parameter_extraction, early_return_in_function) {
+    // `return` leaves the function: nothing after it is executed.
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            function int from_branch(input int v);
+                if (v > 2) return 10;
+                return 20;
+            endfunction
+
+            function int from_loop(input int v);
+                for (int i = 0; i < 8; i++) begin
+                    if (i == v) return i * 100;
+                end
+                return 7;
+            endfunction
+
+            function int before_assignment(input int v);
+                return v + 1;
+                before_assignment = 99;
+            endfunction
+
+            localparam int TEST_BRANCH = from_branch(5);
+            localparam int TEST_FALL_THROUGH = from_branch(1);
+            localparam int TEST_LOOP = from_loop(2);
+            localparam int TEST_DEAD_CODE = before_assignment(3);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_BRANCH"), 10},
+        {qualified_identifier("TEST_FALL_THROUGH"), 20},
+        {qualified_identifier("TEST_LOOP"), 200},
+        {qualified_identifier("TEST_DEAD_CODE"), 4}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.print();
     }
 }

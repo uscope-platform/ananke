@@ -75,7 +75,8 @@ private:
         const std::map<qualified_identifier, resolved_parameter> &context,
         int64_t fallback
     );
-    static void walk_body(
+    // Returns true once a `return` statement has been executed.
+    static bool walk_body(
         const std::string &fcn_name,
         const std::vector<std::shared_ptr<hdl_statement_base>> &stmts,
         std::map<qualified_identifier, resolved_parameter> &ctx,

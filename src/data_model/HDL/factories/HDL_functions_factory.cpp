@@ -28,6 +28,7 @@ void HDL_functions_factory::start_assignment(const qualified_identifier &n) {
     pending_concat_targets.clear();
     in_concat = false;
     current_assigned_variable = n;
+    pending_return = false;
     pending_lhs_select = false;
     current_lhs_select = false;
     lvalue_open = true;
@@ -35,6 +36,7 @@ void HDL_functions_factory::start_assignment(const qualified_identifier &n) {
 
 void HDL_functions_factory::start_concat_lvalue() {
     pending_concat_targets.clear();
+    pending_return = false;
     in_concat = true;
 }
 
@@ -47,6 +49,7 @@ void HDL_functions_factory::start_return() {
     pending_concat_targets.clear();
     in_concat = false;
     current_assigned_variable = qualified_identifier(f.get_name());
+    pending_return = true;
     lvalue_open = false;
 }
 
@@ -109,6 +112,7 @@ void HDL_functions_factory::finish_assignment() {
         // cannot inherit stale members.
         pending_concat_targets.clear();
         in_concat = false;
+        pending_return = false;
         return;
     }
     lvalue_open = false;
@@ -149,6 +153,8 @@ void HDL_functions_factory::finish_assignment() {
         else if (current_lhs_select) stmt->set_member_selects({concat_member_select{-1, -1, true}});
     }
     stmt->set_value(val);
+    stmt->set_return(pending_return);
+    pending_return = false;
     f.add_statement(stmt);
     current_lhs_index = nullptr;
     current_lhs_select = false;
