@@ -396,11 +396,28 @@ void sv_visitor::exitName_of_instance(sv2017::Name_of_instanceContext *ctx) {
 }
 
 void sv_visitor::enterTf_port_item(sv2017::Tf_port_itemContext *ctx) {
+    auto *dti = ctx->data_type_or_implicit();
+    // Without an identifier the lone name parses as the data type.
+    const bool typed = ctx->identifier() && dti;
+    std::optional<bool> is_real;
+    if (typed) {
+        bool real = false;
+        if (auto *dt = dti->data_type()) {
+            if (auto *primitive = dt->data_type_primitive()) {
+                real = primitive->non_integer_type() != nullptr;
+            } else if (auto *path = dt->package_or_class_scoped_path(); path && type_engine.has_type(path->getText())) {
+                const auto type = type_engine.resolve_type(path->getText());
+                real = type->is<HDL_simple_type>() && type->as<HDL_simple_type>().get_real();
+            }
+        }
+        is_real = real;
+    } else if (ctx->tf_port_direction()) {
+        is_real = false;
+    }
     if (ctx->identifier()) {
-        f_factory.add_argument(ctx->identifier()->getText());
-    } else if (ctx->data_type_or_implicit()) {
-        auto name = ctx->data_type_or_implicit()->getText();
-        f_factory.add_argument(name);
+        f_factory.add_argument(ctx->identifier()->getText(), is_real);
+    } else if (dti) {
+        f_factory.add_argument(dti->getText(), is_real);
     }
 }
 

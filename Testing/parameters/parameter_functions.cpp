@@ -3324,3 +3324,78 @@ TEST(parameter_extraction, implicit_real_to_integer_in_function) {
         EXPECT_EQ(value, defaults.at(name)) << name.print();
     }
 }
+
+
+TEST(parameter_extraction, implicit_integer_to_real_in_function) {
+    // An integer assigned to a real variable becomes real, so arithmetic on
+    // that variable is not integer arithmetic (LRM 6.12.1).
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            function real halve_local(input int v);
+                real a;
+                a = v;
+                halve_local = a / 2;
+            endfunction
+
+            function real halve_result(input int v);
+                halve_result = v;
+                halve_result = halve_result / 2;
+            endfunction
+
+            function real halve_argument(input real v);
+                halve_argument = v / 2;
+            endfunction
+
+            function int scaled(input int v);
+                real a;
+                a = v;
+                a = a / 2;
+                scaled = int'(a * 10.0);
+            endfunction
+
+            function automatic real halve_initialized(input int v);
+                real a = 3;
+                halve_initialized = a / v;
+            endfunction
+
+            function real halve_both(input real a, b);
+                halve_both = a / 2 + b / 2;
+            endfunction
+
+            function int halve_after_real(input real a, input int b);
+                halve_after_real = b / 2;
+            endfunction
+
+            localparam real TEST_LOCAL = halve_local(3);
+            localparam real TEST_INITIALIZED = halve_initialized(2);
+            localparam real TEST_INHERITED = halve_both(3, 5);
+            localparam int TEST_NOT_INHERITED = halve_after_real(3, 3);
+            localparam real TEST_RESULT = halve_result(3);
+            localparam real TEST_ARGUMENT = halve_argument(3);
+            localparam int TEST_SCALED = scaled(3);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_LOCAL"), 1.5},
+        {qualified_identifier("TEST_RESULT"), 1.5},
+        {qualified_identifier("TEST_ARGUMENT"), 1.5},
+        {qualified_identifier("TEST_SCALED"), 15},
+        {qualified_identifier("TEST_INITIALIZED"), 1.5},
+        {qualified_identifier("TEST_INHERITED"), 4.0},
+        {qualified_identifier("TEST_NOT_INHERITED"), 1}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.print();
+    }
+}

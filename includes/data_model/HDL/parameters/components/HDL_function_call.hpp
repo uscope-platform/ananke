@@ -77,9 +77,10 @@ private:
     );
     // Shape of an integral variable (or function result) declared in the body,
     // needed to convert the reals assigned to it.
-    struct integral_target {
+    struct variable_target {
         uint64_t width;
         bool is_signed;
+        bool is_real = false;
     };
     // Returns true once a `return` statement has been executed.
     static bool walk_body(
@@ -91,7 +92,7 @@ private:
         const std::shared_ptr<hdl_type> &rt,
         const std::optional<resolved_type> &expected_type = std::nullopt,
         const std::map<std::string, int64_t> &local_widths = {},
-        const std::map<std::string, integral_target> &integral_targets = {}
+        const std::map<std::string, variable_target> &variable_targets = {}
     );
     // Single-target body shared by plain assignments and, per member, by
     // concatenation assignments below.

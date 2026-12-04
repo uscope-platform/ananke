@@ -16,9 +16,12 @@
 #ifndef ANANKE_HDL_FUNCTION_HPP
 #define ANANKE_HDL_FUNCTION_HPP
 
+#include <set>
 #include <string>
 #include <vector>
 #include <memory>
+
+#include <cereal/types/set.hpp>
 
 #include "data_model/HDL/statement/hdl_statement_base.hpp"
 #include "data_model/HDL/parameters/components/Expression_base.hpp"
@@ -46,7 +49,11 @@ public:
     [[nodiscard]] std::string get_name()const{return name;}
     void set_language(hdl_language l) { language = l; }
     [[nodiscard]] hdl_language get_language() const { return language; }
-    void add_argument(const std::string &s){argument_names.push_back(s);}
+    void add_argument(const std::string &s, bool is_real = false) {
+        argument_names.push_back(s);
+        if (is_real) real_arguments.insert(s);
+    }
+    [[nodiscard]] bool is_real_argument(const std::string &s) const { return real_arguments.contains(s); }
     bool is_scalar() const;
     std::vector<std::string> get_arguments_names()const{return  argument_names;}
 
@@ -68,7 +75,7 @@ public:
 
     template<class Archive>
     void serialize( Archive & ar ) {
-        ar(name, argument_names, return_type, body, local_variables, language);
+        ar(name, argument_names, real_arguments, return_type, body, local_variables, language);
     }
 
     friend void PrintTo(const hdl_function_statement& s, std::ostream* os);
@@ -77,6 +84,7 @@ private:
     std::string name;
     hdl_language language = hdl_language::unknown;
     std::vector<std::string> argument_names;
+    std::set<std::string> real_arguments;
     std::shared_ptr<hdl_type> return_type;
     std::shared_ptr<Expression_base> return_unpacked_range_left;
     std::shared_ptr<Expression_base> return_unpacked_range_right;
