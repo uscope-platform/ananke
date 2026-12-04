@@ -34,6 +34,10 @@ void expressions_factory::pop_level() {
     expression_level = ctx.level;
     factory_active = ctx.active;
     current_v2 = ctx.current;
+    // A pause() belongs to the frame being closed. A call whose argument is
+    // parsed as a type (`$clog2(W)`) opens no argument expression to consume
+    // it, and the next operand would discard the restored expression.
+    skip_nesting = false;
 }
 
 void expressions_factory::start_expression(bool new_expr) {

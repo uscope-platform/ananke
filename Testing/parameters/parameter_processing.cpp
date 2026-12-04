@@ -1775,7 +1775,8 @@ TEST(parameter_processing, override_as_dependency) {
     auto mf_param = dep->find_parameter("main_filter_resolution");
     ASSERT_NE(mf_param, nullptr);
     auto value = mf_param->get_numeric_value();
-    EXPECT_EQ(value.value(), 13);
+    // $clog2(256)-2 selects element 6 of the descending map.
+    EXPECT_EQ(value.value(), 25);
 }
 
 

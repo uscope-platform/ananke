@@ -1292,3 +1292,42 @@ endmodule
     EXPECT_EQ(v->get_numeric_value(), 8);
     EXPECT_EQ(m->get_numeric_value(), 255);
 }
+
+
+TEST(system_task, clog2_as_left_operand) {
+    // An operator following a system function call keeps the call as its
+    // left operand.
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter integer W = 8
+        )();
+            function integer last_index(input int width);
+                last_index = $clog2(width) - 1;
+            endfunction
+
+            localparam int TEST_SUBTRACT = $clog2(W) - 1;
+            localparam int TEST_ADD = $clog2(W) + 10;
+            localparam int TEST_CHAIN = $clog2(W) - 1 + 4;
+            localparam int TEST_IN_FUNCTION = last_index(W);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_SUBTRACT"), 2},
+        {qualified_identifier("TEST_ADD"), 13},
+        {qualified_identifier("TEST_CHAIN"), 6},
+        {qualified_identifier("TEST_IN_FUNCTION"), 2}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name));
+    }
+}
