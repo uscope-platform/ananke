@@ -357,6 +357,10 @@ std::shared_ptr<hdl_type> Type_engine::create_primitive_type(const std::string &
             }
         });
     }
+    // The eight bit width of a byte comes from HDL_simple_type::evaluate_type
+    if (type_name == "byte") {
+        t.set_signed(true);
+    }
     if (type_name == "shortint") {
         t.set_signed(true);
         t.set_packed_dimensions({

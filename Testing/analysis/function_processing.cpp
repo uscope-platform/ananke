@@ -791,7 +791,7 @@ TEST(function_processing, repro_swrite_in_function_body) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("check");
-    check_f.add_argument("name", Type_engine::create_primitive_type("string"));
+    check_f.add_argument("name");
     check_f.add_argument("lhs", Type_engine::create_primitive_type("int"));
     check_f.add_argument("rhs", Type_engine::create_primitive_type("int"));
 
@@ -831,7 +831,7 @@ TEST(function_processing, repro_sformat_in_function_body) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("convert2string");
-    check_f.add_argument("prefix", Type_engine::create_primitive_type("string"));
+    check_f.add_argument("prefix");
 
     auto lv = std::make_shared<HDL_parameter>("image");
     lv->set_type(Type_engine::create_primitive_type("string"));

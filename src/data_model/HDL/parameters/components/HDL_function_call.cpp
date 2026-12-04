@@ -820,8 +820,18 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         record_variable(arg, linked_->get_argument_type(arg));
         const auto shape = variable_targets.find(arg);
         const auto bound = call_ctx.find(qualified_identifier(arg));
-        if (shape != variable_targets.end() && bound != call_ctx.end())
-            convert_to_target(bound->second, shape->second, false);
+        if (shape == variable_targets.end() || bound == call_ctx.end()) continue;
+        const auto &target = shape->second;
+        convert_to_target(bound->second, target, false);
+        if (target.is_real || !bound->second.is_integer()) continue;
+        auto value = bound->second.get_integer();
+        // A narrow value always fits a target wider than its storage.
+        if (target.width > 64 && !value.is_wide()) continue;
+        value = target.is_signed ? type_cast_engine::to_signed(value, target.width)
+                                 : type_cast_engine::to_unsigned(value, target.width);
+        value.set_size(static_cast<int64_t>(target.width));
+        value.set_signed(target.is_signed);
+        bound->second = resolved_parameter(value);
     }
     for (const auto &local : linked_->get_local_variables()) {
         if (local) record_variable(local->get_name(), local->get_type());

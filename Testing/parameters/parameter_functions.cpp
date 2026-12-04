@@ -3475,3 +3475,88 @@ TEST(parameter_extraction, implicit_real_to_integer_argument) {
         EXPECT_EQ(value, defaults.at(name)) << name.print();
     }
 }
+
+
+TEST(parameter_extraction, implicit_integer_truncation_of_argument) {
+    // An integer passed to a narrower argument is truncated to its width and
+    // takes its signedness before the body reads it (LRM 10.8).
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            typedef bit [3:0] nibble_t;
+
+            function automatic int scaled_implicit_signed(input signed [3:0] v);
+                scaled_implicit_signed = v * 10;
+            endfunction
+
+            function automatic int scaled_nibbles(input nibble_t [1:0] v);
+                scaled_nibbles = v * 10;
+            endfunction
+
+            function automatic int joined(input bit [3:0] a, b);
+                joined = {a, b};
+            endfunction
+
+            function automatic int scaled_byte(input byte v);
+                scaled_byte = v * 10;
+            endfunction
+
+            function automatic int scaled_nibble(input bit [3:0] v);
+                scaled_nibble = v * 10;
+            endfunction
+
+            function automatic int scaled_signed_nibble(input logic signed [3:0] v);
+                scaled_signed_nibble = v * 10;
+            endfunction
+
+            function automatic int scaled_unsigned(input bit [7:0] v);
+                scaled_unsigned = v * 10;
+            endfunction
+
+            function automatic int scaled_int(input int v);
+                scaled_int = v * 10;
+            endfunction
+
+            localparam int WIDE = 300;
+            localparam longint HUGE = 64'h1_0000_0005;
+
+            localparam int TEST_IMPLICIT_SIGNED = scaled_implicit_signed(-1);
+            localparam int TEST_PACKED_TYPEDEF = scaled_nibbles(17);
+            localparam int TEST_JOINED = joined(17, 2);
+            localparam int TEST_TO_SIGNED = scaled_int(32'hFFFFFFFF);
+            localparam int TEST_BYTE = scaled_byte(300);
+            localparam int TEST_BYTE_SIGN = scaled_byte(200);
+            localparam int TEST_NIBBLE = scaled_nibble(17);
+            localparam int TEST_SIGNED_NIBBLE = scaled_signed_nibble(9);
+            localparam int TEST_NEGATIVE = scaled_unsigned(-1);
+            localparam int TEST_PARAMETER = scaled_byte(WIDE);
+            localparam int TEST_LONG = scaled_int(HUGE);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_BYTE"), 440},
+        {qualified_identifier("TEST_BYTE_SIGN"), -560},
+        {qualified_identifier("TEST_NIBBLE"), 10},
+        {qualified_identifier("TEST_SIGNED_NIBBLE"), -70},
+        {qualified_identifier("TEST_NEGATIVE"), 2550},
+        {qualified_identifier("TEST_PARAMETER"), 440},
+        {qualified_identifier("TEST_LONG"), 50},
+        {qualified_identifier("TEST_IMPLICIT_SIGNED"), -10},
+        {qualified_identifier("TEST_PACKED_TYPEDEF"), 170},
+        {qualified_identifier("TEST_JOINED"), 18},
+        {qualified_identifier("TEST_TO_SIGNED"), -10}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.print();
+    }
+}

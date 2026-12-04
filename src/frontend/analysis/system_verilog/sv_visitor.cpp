@@ -399,8 +399,14 @@ void sv_visitor::enterTf_port_item(sv2017::Tf_port_itemContext *ctx) {
     // Without an identifier the lone name parses as the data type.
     auto *dti = ctx->data_type_or_implicit();
     if (!f_factory.is_active() || !ctx->identifier() || !dti) return;
-    auto *dt = dti->data_type();
-    if (dt && (dt->struct_union() || dt->KW_ENUM())) return;
+    // Only types whose width is fully known are recorded, as the actuals are
+    // truncated to it: not an unknown type name (it would look like a single
+    // bit), nor dimensions added on top of a type name.
+    if (auto *dt = dti->data_type()) {
+        auto *path = dt->package_or_class_scoped_path();
+        const bool known_name = path && dt->variable_dimension().empty() && type_engine.has_type(path->getText());
+        if (!dt->data_type_primitive() && !known_name) return;
+    }
     in_function_argument_decl = true;
     setup_data_type(dti);
     type_engine.start_range();
@@ -411,9 +417,13 @@ void sv_visitor::exitTf_port_item(sv2017::Tf_port_itemContext *ctx) {
     std::optional<std::shared_ptr<hdl_type>> type;
     if (in_function_argument_decl) {
         in_function_argument_decl = false;
-        type = type_engine.finalize_type();
+        auto declared = type_engine.finalize_type();
+        auto *implicit = dti->implicit_data_type();
+        if (implicit && implicit->signing() && declared && declared->is<HDL_simple_type>())
+            declared->as<HDL_simple_type>().set_signed(implicit->signing()->getText() == "signed");
+        type = declared;
     } else if (ctx->identifier() && dti) {
-        type = nullptr; // anonymous struct or enum
+        type = nullptr; // the type is not one that can be converted to
     } else if (ctx->tf_port_direction()) {
         type = Type_engine::create_primitive_type("logic");
     }
