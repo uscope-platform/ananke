@@ -51,4 +51,10 @@ void define_command_line(CLI::App &app, ananke::CLI_opt &opts, const std::string
     app.add_option("--parse-mode",opts.parse_mode, "Mode for --parse: preprocessing, parsing or elaboration")
         ->type_name("{preprocessing,parsing,elaboration}");
     app.add_flag("--bash-completion", opts.print_bash_completion, "Print the bash completion script and exit");
+
+    app.callback([&opts]() {
+        if (opts.makefile_only && !opts.generate_xilinx && !opts.generate_lattice && !opts.generate_verilator) {
+            throw CLI::ValidationError("--makefile_only", "requires a backend to be selected: --X, --L or --V");
+        }
+    });
 }
