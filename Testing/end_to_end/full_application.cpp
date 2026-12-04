@@ -421,6 +421,65 @@ TEST( end_to_end , vivado_project_generation) {
     e2e_clean_settings();
 }
 
+
+TEST( end_to_end , vivado_project_depfile_defines) {
+    e2e_setup_settings();
+    ananke::CLI_opt opts;
+    opts.no_cache = true;
+    opts.generate_xilinx = true;
+    opts.keep_makefile = true;
+    opts.makefile_only = true;
+    opts.no_open = true;
+
+    opts.cache_dir = e2e_settings_path;
+    auto test_dir = opts.cache_dir + "/PID";
+
+
+    auto wd = std::filesystem::current_path();
+    const auto copyOptions = std::filesystem::copy_options::recursive |
+                             std::filesystem::copy_options::overwrite_existing;
+
+
+    std::filesystem::create_directory("/tmp/vivado");
+
+    auto components = td_path("check_files/test_data/Components");
+    std::filesystem::copy(components/"controls/PID", opts.cache_dir +"/PID", copyOptions);
+    std::filesystem::remove_all(opts.cache_dir +"/PID/makefile.tcl");
+    EXPECT_FALSE(std::filesystem::exists(opts.cache_dir +"/PID/makefile.tcl"));
+    std::filesystem::copy(components/"Common", opts.cache_dir +"/Common", copyOptions);
+    std::filesystem::copy(components/"system/axi_lite/simple_register_cu",  opts.cache_dir +"/simple_register_cu", copyOptions);
+    std::filesystem::copy(components/"system/axi_lite/skid_buffer", opts.cache_dir +"/skid_buffer", copyOptions);
+    std::filesystem::copy(components/"controls/integrator", opts.cache_dir +"/integrator", copyOptions);
+
+
+
+    nlohmann::json depfile;
+    std::ifstream(test_dir + "/Depfile") >> depfile;
+    depfile["defines"]["FP_STYLE"] = "\"RTL\"";
+    std::ofstream(test_dir + "/Depfile") << depfile;
+
+    std::filesystem::current_path(test_dir);
+
+    ananke uut(opts);
+    auto cache_rc = uut.load_data_cache();
+    ASSERT_FALSE(cache_rc.has_value());
+    auto build_rc = uut.build_flow();
+    ASSERT_FALSE(build_rc.has_value());
+
+    EXPECT_TRUE(std::filesystem::exists(opts.cache_dir +"/PID/makefile.tcl"));
+
+
+    auto ifs = std::ifstream(opts.cache_dir +"/PID/makefile.tcl");
+    std::stringstream ss;
+    ss << ifs.rdbuf();
+    std::string result = ss.str();
+    EXPECT_NE(result.find("set_property verilog_define [list {FP_STYLE=\"RTL\"}] [get_filesets sources_1]\n"), std::string::npos);
+
+    std::filesystem::current_path(wd);
+    std::filesystem::remove_all("/tmp/vivado");
+    e2e_clean_settings();
+}
+
 TEST( end_to_end , lattice_project_generation) {
     e2e_setup_settings();
     ananke::CLI_opt opts;

@@ -56,6 +56,9 @@ struct project_data {
     std::string name;
     std::string repo_dir;
     std::vector<std::string> commons_dir;
+    // Depfile `defines` (macro name -> replacement text), forwarded to the
+    // tool so it preprocesses the sources the way the analysis did.
+    std::map<std::string, std::string> defines;
     std::set<std::string> synth_sources;
     std::set<std::string> package_synth_sources;
     std::set<std::string> package_sim_sources;

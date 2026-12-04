@@ -407,3 +407,34 @@ TEST( xilinx_project_gen, soc_synth_script) {
     EXPECT_EQ(td_absolutize(expected_tcl), result_tcl.str());
     xpg_clean_settings();
 }
+
+
+TEST( xilinx_project_gen, defines_are_forwarded_to_vivado) {
+    std::shared_ptr<settings_store> s_store = xpg_setup_settings();
+    xilinx_project_generator generator(s_store);
+
+    project_data d;
+    d.name = "test_proj";
+    d.synth_tl = "top";
+    d.tb_tl = "top_tb";
+    d.target_part = "xc7a35t";
+    d.repo_dir = "/tmp/tb";
+    d.defines = {{"FP_STYLE", "\"RTL\""}, {"WIDTH", "8"}};
+    generator.set_data(d);
+
+    std::ostringstream project;
+    generator.write_makefile(project);
+    const std::string define_list = R"([list {FP_STYLE="RTL"} {WIDTH=8}])";
+    EXPECT_NE(project.str().find("set_property verilog_define " + define_list + " [get_filesets sources_1]\n"), std::string::npos);
+    EXPECT_NE(project.str().find("set_property verilog_define " + define_list + " [get_filesets sim_1]\n"), std::string::npos);
+
+    std::ostringstream synth;
+    generator.generate_synth_script(synth);
+    EXPECT_NE(synth.str().find(R"(-include_dirs $inc_dirs -verilog_define {FP_STYLE="RTL"} -verilog_define {WIDTH=8})"), std::string::npos);
+
+    std::ostringstream sim;
+    generator.generate_sim_script(sim);
+    EXPECT_NE(sim.str().find(R"(-d 'FP_STYLE="RTL"' -d 'WIDTH=8' -i )"), std::string::npos);
+
+    xpg_clean_settings();
+}

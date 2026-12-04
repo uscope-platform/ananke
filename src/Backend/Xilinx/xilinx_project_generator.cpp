@@ -28,6 +28,11 @@ namespace {
         }
         return str;
     }
+
+    // Single-quote `str` for use as one word of a bash command line.
+    std::string shell_quote(const std::string &str) {
+        return "'" + replace_all(str, "'", "'\\''") + "'";
+    }
 }
 
 void xilinx_project_generator::write_makefile(std::ostream &output) {
@@ -124,6 +129,18 @@ void xilinx_project_generator::write_makefile(std::ostream &output) {
     output << "set_property include_dirs $commons_dir [get_filesets sources_1]\n";
     output << "set_property SOURCE_SET sources_1 [get_filesets sim_1]\n";
 
+    if(!data.defines.empty()){
+        // Braces keep quotes in the replacement text (string macros) literal.
+        std::string define_list = "[list";
+        for(const auto &[name, value]:data.defines){
+            define_list += " {" + name + "=" + value + "}";
+        }
+        define_list += "]";
+        for(const auto *fileset:{"sources_1", "sim_1"}){
+            output << "set_property verilog_define " << define_list << " [get_filesets " << fileset << "]\n";
+        }
+    }
+
     if(!data.constraints_sources.empty()){
         output << "add_files -fileset constrs_1 -norecurse  $constraints_sources\n";
     }
@@ -180,6 +197,9 @@ void xilinx_project_generator::generate_sim_script(std::ostream &output) {
     output << "    xvlog -sv \"${FILES[@]}\" ";
     for (const auto& d: data.commons_dir) {
         output<< "-i " << base_dir + d << " ";
+    }
+    for (const auto &[name, value]: data.defines) {
+        output << "-d " << shell_quote(name + "=" + value) << " ";
     }
     // add includes for xilinx interface definitions
     output << "-i " << vivado_dir + "/data/rsb/busdef"<< std::endl;
@@ -302,7 +322,11 @@ void xilinx_project_generator::generate_synth_script(std::ostream &output) {
     output << "read_verilog $sources_set" << std::endl;
     output << "if {[llength $constr_dirs] > 0} { read_xdc $constr_dirs }" << std::endl;
 
-    output << "synth_design -top "+data.synth_tl+" -part " + data.target_part + " -include_dirs $inc_dirs" << std::endl;
+    output << "synth_design -top "+data.synth_tl+" -part " + data.target_part + " -include_dirs $inc_dirs";
+    for (const auto &[name, value]: data.defines) {
+        output << " -verilog_define {" << name << "=" << value << "}";
+    }
+    output << std::endl;
     output << "write_checkpoint -force $outputDir/post_synth.dcp" << std::endl;
 
     output << "opt_design" << std::endl;

@@ -26,22 +26,27 @@ void lattice_project_generator::write_makefile(std::ostream &output) {
 
 void lattice_project_generator::generate_sim_script(std::ostream &output) {
 
+    std::string define_args;
+    for (const auto &[name, value] : data.defines) {
+        define_args += "{+define+" + name + "=" + value + "} ";
+    }
+
     output << R"(vlib work)" <<std::endl;
     for(const auto& str:data.synth_sources){
-        output << fmt::format(R"(vlog {})", str) <<std::endl;
+        output << fmt::format(R"(vlog {}{})", define_args, str) <<std::endl;
     }
     for(const auto& str:data.package_synth_sources){
-        output << fmt::format(R"(vlog {})", str) <<std::endl;
+        output << fmt::format(R"(vlog {}{})", define_args, str) <<std::endl;
     }
 
     for (const auto &file:data.package_sim_sources) {
         if (!data.package_synth_sources.contains(file))
-            output << fmt::format(R"(vlog {})", file) <<std::endl;;
+            output << fmt::format(R"(vlog {}{})", define_args, file) <<std::endl;;
     }
 
     for (const auto &file:data.sim_sources) {
         if (!data.synth_sources.contains(file))
-            output << fmt::format(R"(vlog {})", file) <<std::endl;
+            output << fmt::format(R"(vlog {}{})", define_args, file) <<std::endl;
     }
 
     output << R"(vlib vsim -c -voptargs="+acc" work.)"<<data.tb_tl <<std::endl;
@@ -91,6 +96,15 @@ void lattice_project_generator::generate_project(std::ostream &output) {
             if (i != data.commons_dir.size() - 1) output << ";";
         }
         output << R"(})" <<std::endl;
+    }
+
+    if (!data.defines.empty()){
+        // A Tcl list of key=value elements; braces keep quotes and spaces literal.
+        output << R"(prj_set_impl_opt -impl "impl1" {VERILOG_DIRECTIVES} [list)";
+        for (const auto &[name, value] : data.defines) {
+            output << " {" << name << "=" << value << "}";
+        }
+        output << "]" <<std::endl;
     }
 
     std::set<std::string> sourced_scripts;

@@ -420,6 +420,7 @@ std::optional<int> ananke::build_flow() {
             data.tb_tl = dep.general.sim_tl;
             data.synth_tl = dep.general.synth_tl;
             data.commons_dir = commons_dir;
+            data.defines = {dep.defines.begin(), dep.defines.end()};
             data.repo_dir = std::filesystem::current_path();
             if (dep.general.board) {
                 data.board_part = dep.general.board.value();
@@ -472,6 +473,7 @@ std::optional<int> ananke::build_flow() {
             data.tb_tl = dep.general.sim_tl;
             data.synth_tl = dep.general.synth_tl;
             data.commons_dir = commons_dir;
+            data.defines = {dep.defines.begin(), dep.defines.end()};
             data.repo_dir = std::filesystem::current_path();
             if (dep.general.target_part) {
                 data.target_part = dep.general.target_part.value();
@@ -516,6 +518,7 @@ std::optional<int> ananke::build_flow() {
             data.cmake_targets = d_store->get_cmake_targets();
             data.verilator = dep.verilator;
             data.commons_dir = commons_dir;
+            data.defines = {dep.defines.begin(), dep.defines.end()};
             data.repo_dir = std::filesystem::current_path();
             // No target_part/board required: Verilator is device-independent.
 
@@ -544,6 +547,8 @@ std::optional<int> ananke::build_flow() {
                 std::set<std::string> profile_names;
                 for (const auto &d : s_store->get_defines())
                     profile_names.insert(d.substr(0, d.find('=')));
+                // Depfile defines are passed on the command line as well.
+                for (const auto &[name, value] : data.defines) profile_names.insert(name);
                 data.header_units = verilator_project_generator::resolve_leading_units(
                     all_defs, macro_needs, includes, closure, profile_names);
                 // Files included by closure files are compiled via the

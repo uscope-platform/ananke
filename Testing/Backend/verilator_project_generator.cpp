@@ -592,3 +592,23 @@ TEST(verilator_project_gen, custom_tool_options) {
     EXPECT_EQ(script.find("OPT_FAST"), std::string::npos);
     vpg_clean_settings();
 }
+
+TEST(verilator_project_gen, depfile_defines_override_profile) {
+    auto s_store = vpg_setup_settings();
+    verilator_project_generator gen(s_store);
+
+    project_data d = vpg_base_data();
+    d.defines = {{"BAR", "2"}, {"FP_STYLE", "\"RTL\""}};
+    gen.set_data(d);
+
+    std::ostringstream out;
+    gen.generate_sim_script(out);
+    auto script = out.str();
+
+    EXPECT_NE(script.find("+define+FOO"), std::string::npos);
+    EXPECT_NE(script.find("+define+BAR=2"), std::string::npos);
+    EXPECT_EQ(script.find("+define+BAR=1"), std::string::npos);
+    // The quotes of a string macro are escaped for the shell.
+    EXPECT_NE(script.find(R"("+define+FP_STYLE=\"RTL\"")"), std::string::npos);
+    vpg_clean_settings();
+}

@@ -157,3 +157,27 @@ TEST(lattice_project_gen, write_makefile_with_scripts){
 
     lpg_clean_settings();
 }
+
+
+TEST(lattice_project_gen, defines_are_forwarded){
+    std::shared_ptr<settings_store> s_store = lpg_setup_settings();
+    lattice_project_generator gen(s_store);
+
+    project_data d;
+    d.name = "test_proj";
+    d.target_part = "LIFCL-40-9BG400CES";
+    d.synth_tl = "top_module";
+    d.synth_sources = {"/test/synth/source.sv"};
+    d.defines = {{"FP_STYLE", "\"RTL\""}, {"WIDTH", "8"}};
+    gen.set_data(d);
+
+    std::ostringstream project;
+    gen.write_makefile(project);
+    EXPECT_NE(project.str().find(R"(prj_set_impl_opt -impl "impl1" {VERILOG_DIRECTIVES} [list {FP_STYLE="RTL"} {WIDTH=8}])"), std::string::npos);
+
+    std::ostringstream sim;
+    gen.generate_sim_script(sim);
+    EXPECT_NE(sim.str().find(R"(vlog {+define+FP_STYLE="RTL"} {+define+WIDTH=8} /test/synth/source.sv)"), std::string::npos);
+
+    lpg_clean_settings();
+}

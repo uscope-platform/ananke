@@ -316,10 +316,14 @@ void verilator_project_generator::generate_sim_script(std::ostream &output) {
     // passed: the tool predefines it, and redefining it trips REDEFMACRO.
     // (It stays undefined during ananke analysis; `ifdef VERILATOR branches
     // in the sources therefore select correctly in both worlds.)
+    // Depfile defines are merged on top and win per macro name.
+    std::set<std::string> requested = settings->get_defines();
+    std::erase_if(requested, [&](const std::string &d) { return data.defines.contains(d.substr(0, d.find('='))); });
+    for (const auto &[name, value] : data.defines) requested.insert(name + "=" + value);
     std::vector<std::string> defines;
-    for (const auto &d : settings->get_defines()) {
+    for (const auto &d : requested) {
         if (d == "VERILATOR" || d.starts_with("VERILATOR=")) {
-            spdlog::warn("Ignoring profile define '{}': Verilator predefines VERILATOR itself", d);
+            spdlog::warn("Ignoring define '{}': Verilator predefines VERILATOR itself", d);
             continue;
         }
         defines.push_back(d);
