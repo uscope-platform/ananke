@@ -53,9 +53,9 @@ void HDL_functions_factory::start_return() {
     lvalue_open = false;
 }
 
-void HDL_functions_factory::add_argument(const std::string &a, std::optional<bool> is_real) {
+void HDL_functions_factory::add_argument(const std::string &a, std::optional<std::shared_ptr<hdl_type>> type) {
     const auto previous = f.get_arguments_names();
-    f.add_argument(a, is_real.value_or(!previous.empty() && f.is_real_argument(previous.back())));
+    f.add_argument(a, type.value_or(previous.empty() ? nullptr : f.get_argument_type(previous.back())));
 }
 
 void HDL_functions_factory::set_operation(Expression_v2::expression_operator op) {

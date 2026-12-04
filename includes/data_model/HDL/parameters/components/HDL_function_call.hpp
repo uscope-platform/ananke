@@ -82,6 +82,8 @@ private:
         bool is_signed;
         bool is_real = false;
     };
+    // Implicit conversion on assignment to a variable (LRM 6.12.1).
+    static void convert_to_target(resolved_parameter &value, const variable_target &target, bool indexed);
     // Returns true once a `return` statement has been executed.
     static bool walk_body(
         const std::string &fcn_name,

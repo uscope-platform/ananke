@@ -396,28 +396,31 @@ void sv_visitor::exitName_of_instance(sv2017::Name_of_instanceContext *ctx) {
 }
 
 void sv_visitor::enterTf_port_item(sv2017::Tf_port_itemContext *ctx) {
-    auto *dti = ctx->data_type_or_implicit();
     // Without an identifier the lone name parses as the data type.
-    const bool typed = ctx->identifier() && dti;
-    std::optional<bool> is_real;
-    if (typed) {
-        bool real = false;
-        if (auto *dt = dti->data_type()) {
-            if (auto *primitive = dt->data_type_primitive()) {
-                real = primitive->non_integer_type() != nullptr;
-            } else if (auto *path = dt->package_or_class_scoped_path(); path && type_engine.has_type(path->getText())) {
-                const auto type = type_engine.resolve_type(path->getText());
-                real = type->is<HDL_simple_type>() && type->as<HDL_simple_type>().get_real();
-            }
-        }
-        is_real = real;
+    auto *dti = ctx->data_type_or_implicit();
+    if (!f_factory.is_active() || !ctx->identifier() || !dti) return;
+    auto *dt = dti->data_type();
+    if (dt && (dt->struct_union() || dt->KW_ENUM())) return;
+    in_function_argument_decl = true;
+    setup_data_type(dti);
+    type_engine.start_range();
+}
+
+void sv_visitor::exitTf_port_item(sv2017::Tf_port_itemContext *ctx) {
+    auto *dti = ctx->data_type_or_implicit();
+    std::optional<std::shared_ptr<hdl_type>> type;
+    if (in_function_argument_decl) {
+        in_function_argument_decl = false;
+        type = type_engine.finalize_type();
+    } else if (ctx->identifier() && dti) {
+        type = nullptr; // anonymous struct or enum
     } else if (ctx->tf_port_direction()) {
-        is_real = false;
+        type = Type_engine::create_primitive_type("logic");
     }
     if (ctx->identifier()) {
-        f_factory.add_argument(ctx->identifier()->getText(), is_real);
+        f_factory.add_argument(ctx->identifier()->getText(), type);
     } else if (dti) {
-        f_factory.add_argument(dti->getText(), is_real);
+        f_factory.add_argument(dti->getText(), type);
     }
 }
 
@@ -2071,7 +2074,7 @@ void sv_visitor::enterExpression(sv2017::ExpressionContext *ctx) {
     // Initializers of function-local variables belong to the function, even
     // though ranging is still active for the declaration: only [...] dimension
     // bounds stay on the type-engine path.
-    bool function_local_init = (in_function_var_decl || in_function_composite_decl) && !expression_in_decl_dimensions(ctx);
+    bool function_local_init = (in_function_var_decl || in_function_composite_decl || in_function_argument_decl) && !expression_in_decl_dimensions(ctx);
     if ((type_engine.active() || type_engine.is_ranging()) && !function_local_init) {
         type_engine.start_expression();
     } else if(!in_streaming_slice && !in_type_argument && (params_factory.is_component_relevant()|| params_factory.is_param_assignment() || params_factory.is_param_override())) {
@@ -2097,7 +2100,7 @@ void sv_visitor::enterExpression(sv2017::ExpressionContext *ctx) {
 
 void sv_visitor::exitExpression(sv2017::ExpressionContext *ctx) {
     if (capturing_module_signal && !expression_in_decl_dimensions(ctx)) return;
-    bool function_local_init = (in_function_var_decl || in_function_composite_decl) && !expression_in_decl_dimensions(ctx);
+    bool function_local_init = (in_function_var_decl || in_function_composite_decl || in_function_argument_decl) && !expression_in_decl_dimensions(ctx);
     if ((type_engine.active() || type_engine.is_ranging()) && !function_local_init) {
         type_engine.stop_expression();
     } else if(!in_streaming_slice && !in_type_argument && (params_factory.is_component_relevant() || params_factory.is_param_assignment() || params_factory.is_param_override())) {

@@ -264,8 +264,11 @@ TEST(parameter_extraction, function_with_parameters) {
     hdl_function_statement f;
     f.set_language(hdl_language::system_verilog);
     f.set_name("CTRL_ADDR_CALC");
-    f.add_argument("i");
-    f.add_argument("b");
+    auto b_type = Type_engine::create_primitive_type("reg");
+    b_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("5"), std::make_shared<Numeric_token>("0"), true}});
+    b_type->as<HDL_simple_type>().set_unpacked_dimensions({{std::make_shared<Numeric_token>("1"), std::make_shared<Numeric_token>("0"), false}});
+    f.add_argument("i", Type_engine::create_primitive_type("int"));
+    f.add_argument("b", b_type);
 
     ASSERT_EQ(f,  func);
 
@@ -2492,7 +2495,7 @@ endinterface
     hdl_function_statement foo;
     foo.set_language(hdl_language::system_verilog);
     foo.set_name("foo");
-    foo.add_argument("x");
+    foo.add_argument("x", Type_engine::create_primitive_type("int"));
     auto ret = std::make_shared<hdl_assignment_statement>();
     ret->set_target("foo");
     ret->set_return(true);
@@ -3393,6 +3396,79 @@ TEST(parameter_extraction, implicit_integer_to_real_in_function) {
         {qualified_identifier("TEST_INITIALIZED"), 1.5},
         {qualified_identifier("TEST_INHERITED"), 4.0},
         {qualified_identifier("TEST_NOT_INHERITED"), 1}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.print();
+    }
+}
+
+
+TEST(parameter_extraction, implicit_real_to_integer_argument) {
+    // A real passed to an integral argument is rounded and takes the width of
+    // that argument before the body reads it (LRM 6.12.1).
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            localparam W = 3;
+            typedef bit [3:0] nibble_t;
+
+            function automatic int scaled_parametric(input bit [W-1:0] v);
+                scaled_parametric = v * 10;
+            endfunction
+
+            function automatic int scaled_typedef(input nibble_t v);
+                scaled_typedef = v * 10;
+            endfunction
+
+            function automatic int scaled_bit(input bit v);
+                scaled_bit = v * 10;
+            endfunction
+
+            function automatic int scaled(input int v);
+                scaled = v * 10;
+            endfunction
+
+            function automatic real halve(input int v);
+                halve = v / 2;
+            endfunction
+
+            function automatic int scaled_nibble(input bit [3:0] v);
+                scaled_nibble = v * 10;
+            endfunction
+
+            function automatic int scaled_pair(input int a, b);
+                scaled_pair = a * 100 + b * 10;
+            endfunction
+
+            localparam int TEST_PARAMETRIC = scaled_parametric(9.6);
+            localparam int TEST_TYPEDEF = scaled_typedef(17.6);
+            localparam int TEST_BIT = scaled_bit(2.6);
+            localparam int TEST_ROUND_UP = scaled(2.6);
+            localparam int TEST_ROUND_NEGATIVE = scaled(-2.5);
+            localparam real TEST_DIVISION = halve(2.6);
+            localparam int TEST_NARROW = scaled_nibble(17.6);
+            localparam int TEST_INHERITED = scaled_pair(1.5, 2.4);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_ROUND_UP"), 30},
+        {qualified_identifier("TEST_ROUND_NEGATIVE"), -30},
+        {qualified_identifier("TEST_DIVISION"), 1.0},
+        {qualified_identifier("TEST_NARROW"), 20},
+        {qualified_identifier("TEST_INHERITED"), 220},
+        {qualified_identifier("TEST_PARAMETRIC"), 20},
+        {qualified_identifier("TEST_TYPEDEF"), 20},
+        {qualified_identifier("TEST_BIT"), 10}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));

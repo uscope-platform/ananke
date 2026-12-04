@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/types/HDL_simple_type.hpp"
 #include "data_model/HDL/statement/hdl_function_statement.hpp"
 #include "data_model/HDL/statement/hdl_assignment_statement.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
@@ -42,6 +43,10 @@ parameter_deps_t hdl_function_statement::get_dependencies() const {
     for (const auto& v : local_variables) {
         if (v) deps.merge(v->get_dependencies());
     }
+    // Argument widths are needed to convert the actuals.
+    for (const auto &[argument, type] : argument_types) {
+        if (type->is<HDL_simple_type>()) deps.merge(type->get_dependencies());
+    }
     return deps;
 }
 
@@ -50,7 +55,10 @@ bool hdl_function_statement::equals(const hdl_statement_base& other) const {
     bool retval = name == rhs.name;
     retval &= language == rhs.language;
     retval &= argument_names == rhs.argument_names;
-    retval &= real_arguments == rhs.real_arguments;
+    for (const auto &argument : argument_names) {
+        const auto type = get_argument_type(argument), other_type = rhs.get_argument_type(argument);
+        retval &= type && other_type ? type->is_equal(*other_type) : type == other_type;
+    }
     if (return_type && rhs.return_type) {
         retval &= return_type->is_equal(*rhs.return_type);
     } else {

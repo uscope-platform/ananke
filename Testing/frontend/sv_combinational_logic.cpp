@@ -693,7 +693,7 @@ TEST(sv_combinational_logic, logic_does_not_disturb_neighbouring_constructs) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("twice");
-    check_f.add_argument("x");
+    check_f.add_argument("x", Type_engine::create_primitive_type("integer"));
     check_f.add_statement(make_assign("twice", binary(id("x"), Expression_v2::multiply, num("2"))));
 
     auto check_inst = std::make_shared<hdl_instance_statement>();

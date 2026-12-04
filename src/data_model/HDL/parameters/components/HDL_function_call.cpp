@@ -66,6 +66,19 @@ bool returns_real(const std::shared_ptr<hdl_type> &return_type) {
 }
 }
 
+// An integer assigned to a real variable becomes real; a real assigned to an
+// integral one is rounded, then takes its width and signedness.
+void HDL_function_call::convert_to_target(resolved_parameter &value, const variable_target &target, bool indexed) {
+    if (target.is_real) {
+        if (!indexed && value.is_integer()) value = resolved_parameter(value.get_integer().to_double());
+    } else if (value.is_real()) {
+        const auto rounded = type_cast_engine::to_int(value.get_real(), 64);
+        value = resolved_parameter(target.is_signed
+            ? type_cast_engine::to_signed(rounded, target.width)
+            : type_cast_engine::to_unsigned(rounded, target.width));
+    }
+}
+
 // Applies one assignment target: the function-name, struct-field and
 // general branches of the former inline chain (early `continue`s become
 // early `return`s). Shared by single-target statements and, per member, by
@@ -575,20 +588,9 @@ bool HDL_function_call::walk_body(
             }
             const qualified_identifier &target = targets.empty() ? no_target : targets.front();
             const std::shared_ptr<Expression_base> &index = indices.empty() ? no_index : indices.front();
-            // Implicit conversion (LRM 6.12.1): an integer assigned to a real
-            // variable becomes real; a real assigned to an integral one is
-            // rounded, then takes its width and signedness.
             if (val.has_value() && target.is_bare()) {
-                if (auto shape = variable_targets.find(target.get_name()); shape != variable_targets.end()) {
-                    if (shape->second.is_real) {
-                        if (!index && val->is_integer()) val = resolved_parameter(val->get_integer().to_double());
-                    } else if (val->is_real()) {
-                        const auto rounded = type_cast_engine::to_int(val->get_real(), 64);
-                        val = resolved_parameter(shape->second.is_signed
-                            ? type_cast_engine::to_signed(rounded, shape->second.width)
-                            : type_cast_engine::to_unsigned(rounded, shape->second.width));
-                    }
-                }
+                if (auto shape = variable_targets.find(target.get_name()); shape != variable_targets.end())
+                    convert_to_target(val.value(), shape->second, index != nullptr);
             }
             apply_member_assignment(fcn_name, target, index, asgn->get_value(), val, ctx,
                                     value_map, size_map, rt, expected_type);
@@ -745,10 +747,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     // info and no tree rewriting. Only the local call_ctx is written.
     for (size_t i = 0; i < arg_names.size(); ++i) {
         if (!actual_vals[i].has_value()) continue;
-        auto bound = actual_vals[i].value();
-        if (linked_->is_real_argument(arg_names[i]) && bound.is_integer())
-            bound = resolved_parameter(bound.get_integer().to_double());
-        call_ctx[qualified_identifier(arg_names[i])] = bound;
+        call_ctx[qualified_identifier(arg_names[i])] = actual_vals[i].value();
         if (i < arguments.size() && arguments[i] && arguments[i]->is<Identifier_token>()) {
             const auto &actual_id = arguments[i]->as<Identifier_token>().get_value();
             std::vector<std::string> actual_path = actual_id.get_instance();
@@ -809,12 +808,20 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
             return;
         }
         auto resolved = type->evaluate_type(call_ctx);
-        if (!resolved || resolved->packed_sizes.empty()) return;
-        const uint64_t width = packed_width(*resolved);
+        if (!resolved) return;
+        const auto &simple = type->as<HDL_simple_type>();
+        uint64_t width = 0;
+        if (!resolved->packed_sizes.empty()) width = packed_width(*resolved);
+        else if (simple.get_packed_dimensions().empty()) width = 1;
         if (width > 0) variable_targets[name] = {width, type->as<HDL_simple_type>().get_signed()};
     };
+    // Passing an argument is an assignment to it, so actuals convert too.
     for (const auto &arg : arg_names) {
-        if (linked_->is_real_argument(arg)) variable_targets[arg] = {0, true, true};
+        record_variable(arg, linked_->get_argument_type(arg));
+        const auto shape = variable_targets.find(arg);
+        const auto bound = call_ctx.find(qualified_identifier(arg));
+        if (shape != variable_targets.end() && bound != call_ctx.end())
+            convert_to_target(bound->second, shape->second, false);
     }
     for (const auto &local : linked_->get_local_variables()) {
         if (local) record_variable(local->get_name(), local->get_type());

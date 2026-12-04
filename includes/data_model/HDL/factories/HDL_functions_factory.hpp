@@ -53,9 +53,9 @@ public:
     // [...] in the returned expression belongs to the RHS.
     void start_return();
     std::string get_function_name() const { return f.get_name(); }
-    // is_real is empty when the argument declares neither a type nor a
+    // The type is empty when the argument declares neither a type nor a
     // direction, in which case it shares the previous argument's type.
-    void add_argument(const std::string &a, std::optional<bool> is_real = false);
+    void add_argument(const std::string &a, std::optional<std::shared_ptr<hdl_type>> type = nullptr);
     void add_local_variable(const std::shared_ptr<HDL_parameter> &p) { f.add_local_variable(p); }
     void add_component(const std::shared_ptr<Expression_base> &c);
     void add_value(const std::shared_ptr<Expression_base> &v);
