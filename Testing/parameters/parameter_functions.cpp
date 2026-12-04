@@ -264,6 +264,13 @@ TEST(parameter_extraction, function_with_parameters) {
     hdl_function_statement f;
     f.set_language(hdl_language::system_verilog);
     f.set_name("CTRL_ADDR_CALC");
+    auto return_left = std::make_shared<Expression_v2>();
+    return_left->set_lhs(std::make_shared<Identifier_token>(qualified_identifier("ADDR_WIDTH")));
+    return_left->set_operation(Expression_v2::subtract);
+    return_left->set_rhs(std::make_shared<Numeric_token>("1"));
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{return_left, std::make_shared<Numeric_token>("0"), true}});
+    f.set_return_type(return_type);
     auto b_type = Type_engine::create_primitive_type("reg");
     b_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("5"), std::make_shared<Numeric_token>("0"), true}});
     b_type->as<HDL_simple_type>().set_unpacked_dimensions({{std::make_shared<Numeric_token>("1"), std::make_shared<Numeric_token>("0"), false}});
@@ -487,6 +494,7 @@ TEST(parameter_extraction, function_with_variables) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
     auto lv = std::make_shared<HDL_parameter>("tmp");
     lv->set_type(Type_engine::create_primitive_type("int"));
@@ -2495,6 +2503,7 @@ endinterface
     hdl_function_statement foo;
     foo.set_language(hdl_language::system_verilog);
     foo.set_name("foo");
+    foo.set_return_type(Type_engine::create_primitive_type("int"));
     foo.add_argument("x", Type_engine::create_primitive_type("int"));
     auto ret = std::make_shared<hdl_assignment_statement>();
     ret->set_target("foo");
@@ -4330,5 +4339,45 @@ TEST(parameter_extraction, constant_function_supported_conversions) {
         {qualified_identifier("F_LOCAL_EXPRESSION"), 25},
         {qualified_identifier("F_SHORTREAL"), 15},
         {qualified_identifier("F_REALTIME"), 15}
+    });
+}
+
+TEST(parameter_extraction, constant_function_system_call_ranges) {
+    // System function calls in the ranges of results, locals and arguments give
+    // the width values are converted to.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam W = 9;
+
+            function automatic logic [$clog2(W)-1:0] s_result(input int x);
+                s_result = x;
+            endfunction
+
+            function automatic int s_local();
+                logic [$clog2(W):0] a;
+                a = 40;
+                s_local = a * 10;
+            endfunction
+
+            function automatic int s_argument(input logic [$clog2(W)-1:0] v);
+                s_argument = v * 10;
+            endfunction
+
+            function automatic logic [$clog2(W + 8) - 1 : 0] s_expression(input int x);
+                s_expression = x;
+            endfunction
+
+            localparam int S_RESULT = s_result(20);
+            localparam int S_LOCAL = s_local();
+            localparam int S_ARGUMENT = s_argument(20);
+            localparam int S_EXPRESSION = s_expression(40);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("S_RESULT"), 4},
+        {qualified_identifier("S_LOCAL"), 80},
+        {qualified_identifier("S_ARGUMENT"), 40},
+        {qualified_identifier("S_EXPRESSION"), 8}
     });
 }

@@ -17,6 +17,7 @@
 #ifndef ANANKE_TYPE_ENGINE_HPP
 #define ANANKE_TYPE_ENGINE_HPP
 
+#include "data_model/HDL/factories/parameters/function_calls_factory.hpp"
 #include <string>
 #include <map>
 #include <vector>
@@ -60,6 +61,12 @@ public:
     void start_expression();
     void add_component(const std::shared_ptr<Expression_base> &c);
     void stop_expression();
+
+    // System function calls inside a dimension bound
+    void start_function_call(const std::string &name);
+    void add_call_argument(const std::shared_ptr<Expression_base> &arg);
+    void stop_function_call();
+    [[nodiscard]] bool in_function_call() const { return !call_stack.empty(); }
 
     [[nodiscard]] bool active() const { return !composite_type_stack.empty(); }
     [[nodiscard]] bool is_ranging() const { return r_factory.active(); }
@@ -111,6 +118,7 @@ private:
 
     expressions_factory expr_factory;
     ranges_factory r_factory;
+    std::vector<std::unique_ptr<function_calls_factory>> call_stack;
     std::map<std::string, std::shared_ptr<hdl_type>> type_registry;
     std::set<std::string> type_param_names;
     std::vector<type_kind> composite_type_stack;

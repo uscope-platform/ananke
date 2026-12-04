@@ -43,7 +43,8 @@ parameter_deps_t hdl_function_statement::get_dependencies() const {
     for (const auto& v : local_variables) {
         if (v) deps.merge(v->get_dependencies());
     }
-    // Argument widths are needed to convert the actuals.
+    // The result and argument widths are needed to convert values to them.
+    if (return_type && return_type->is<HDL_simple_type>()) deps.merge(return_type->get_dependencies());
     for (const auto &[argument, type] : argument_types) {
         if (type->is<HDL_simple_type>()) deps.merge(type->get_dependencies());
     }

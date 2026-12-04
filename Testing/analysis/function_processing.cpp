@@ -78,6 +78,7 @@ TEST(function_processing, simple_function_scalar) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_target("CTRL_ADDR_CALC");
@@ -119,6 +120,7 @@ TEST(function_processing, simple_function_array) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
     auto s0 = std::make_shared<hdl_assignment_statement>();
     s0->set_target("CTRL_ADDR_CALC"); s0->set_index(std::make_shared<Numeric_token>("0")); s0->set_value(std::make_shared<Numeric_token>("100"));
@@ -164,6 +166,9 @@ TEST(function_processing, simple_loop_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
 
     auto loop_stmt = std::make_shared<hdl_loop_statement>();
     auto lp = std::make_shared<HDL_parameter>();
@@ -223,6 +228,7 @@ TEST(function_processing, comparison_against_ternary) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("check_lt");
+    check_f.set_return_type(Type_engine::create_primitive_type("int"));
     check_f.add_argument("c", Type_engine::create_primitive_type("int"));
 
     auto lv = std::make_shared<HDL_parameter>("x");
@@ -293,6 +299,9 @@ TEST(function_processing, parametric_loop_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
 
     auto ploop = std::make_shared<hdl_loop_statement>();
     auto pp = std::make_shared<HDL_parameter>();
@@ -349,6 +358,15 @@ TEST(function_processing, loop_function_with_clog2_local) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("get_msb_index");
+    auto return_clog2 = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::clog2);
+    return_clog2->add_argument(std::make_shared<Identifier_token>(qualified_identifier("INPUT_WIDTH")));
+    auto return_left = std::make_shared<Expression_v2>();
+    return_left->set_lhs(return_clog2);
+    return_left->set_operation(Expression_v2::subtract);
+    return_left->set_rhs(std::make_shared<Numeric_token>("1"));
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{return_left, std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
     auto value_type = Type_engine::create_primitive_type("logic");
     value_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
     check_f.add_argument("value", value_type);
@@ -361,14 +379,13 @@ TEST(function_processing, loop_function_with_clog2_local) {
     auto msb_type = std::make_shared<HDL_simple_type>();
     msb_type->set_signed(false);
     msb_type->set_type_name("logic");
-    dimension_t dim;
+    auto msb_clog2 = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::clog2);
+    msb_clog2->add_argument(std::make_shared<Identifier_token>(qualified_identifier("INPUT_WIDTH")));
     auto minus_one = std::make_shared<Expression_v2>();
-    minus_one->set_lhs(std::make_shared<Numeric_token>("1"));
+    minus_one->set_lhs(msb_clog2);
     minus_one->set_operation(Expression_v2::subtract);
-    dim.first_bound = minus_one;
-    dim.second_bound = std::make_shared<Numeric_token>("0");
-    dim.packed = false;
-    msb_type->set_unpacked_dimensions({dim});
+    minus_one->set_rhs(std::make_shared<Numeric_token>("1"));
+    msb_type->set_packed_dimensions({{minus_one, std::make_shared<Numeric_token>("0"), true}});
     var_msb->set_type(msb_type);
     check_f.add_local_variable(var_msb);
 
@@ -433,6 +450,9 @@ TEST(function_processing, complex_loop_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
 
     auto cloop = std::make_shared<hdl_loop_statement>();
     auto cp = std::make_shared<HDL_parameter>();
@@ -500,6 +520,9 @@ TEST(function_processing, parametrized_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
 
     auto ps0 = std::make_shared<hdl_assignment_statement>();
     ps0->set_target("CTRL_ADDR_CALC"); ps0->set_index(std::make_shared<Numeric_token>("0")); ps0->set_value(std::make_shared<Numeric_token>("44"));
@@ -538,6 +561,9 @@ TEST(function_processing, function_in_package) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
 
     auto fs0 = std::make_shared<hdl_assignment_statement>();
     fs0->set_target("CTRL_ADDR_CALC"); fs0->set_index(std::make_shared<Numeric_token>("0")); fs0->set_value(std::make_shared<Numeric_token>("67"));
@@ -575,6 +601,9 @@ TEST(function_processing, package_assignment) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("CTRL_ADDR_CALC");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
 
     auto pas0 = std::make_shared<hdl_assignment_statement>();
     pas0->set_target("CTRL_ADDR_CALC"); pas0->set_index(std::make_shared<Numeric_token>("0"));
@@ -611,6 +640,7 @@ TEST(function_processing, local_variable_scalar) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
     auto lv = std::make_shared<HDL_parameter>("tmp");
     lv->set_type(Type_engine::create_primitive_type("int"));
@@ -660,6 +690,7 @@ TEST(function_processing, conditional_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     hdl_conditional_statement check_cond;
 
     auto expr = std::make_shared<Expression_v2>();
@@ -749,6 +780,7 @@ TEST(function_processing, repro_system_task_in_function_body) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     auto field = std::make_shared<Identifier_token>(qualified_identifier("a"));
@@ -875,6 +907,7 @@ TEST(function_processing, repro_relational_in_function_body) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     auto first = std::make_shared<hdl_assignment_statement>();
@@ -930,6 +963,7 @@ TEST(function_processing, repro_user_call_in_function_body) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     HDL_function_call call("helper");
@@ -966,6 +1000,7 @@ TEST(function_processing, repro_ternary_in_function_body) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
     check_f.add_argument("b", Type_engine::create_primitive_type("integer"));
 
@@ -1010,6 +1045,7 @@ TEST(function_processing, initialized_local_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     auto lv = std::make_shared<HDL_parameter>("t");
@@ -1058,6 +1094,7 @@ TEST(function_processing, case_statement_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
     hdl_conditional_statement check_cond;
 
@@ -1122,6 +1159,9 @@ TEST(function_processing, streaming_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    auto return_type = Type_engine::create_primitive_type("logic");
+    return_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("15"), std::make_shared<Numeric_token>("0"), true}});
+    check_f.set_return_type(return_type);
     auto argument_type = Type_engine::create_primitive_type("logic");
     argument_type->as<HDL_simple_type>().set_packed_dimensions({
         {std::make_shared<Numeric_token>("7"), std::make_shared<Numeric_token>("0"), true}
@@ -1172,6 +1212,7 @@ TEST(function_processing, streaming_lvalue_unpack_kept) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("do_pack");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_target("mem");
@@ -1213,6 +1254,7 @@ TEST(function_processing, streaming_lvalue_multi_member_approximated) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("do_pack");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_target("a");
@@ -1251,6 +1293,7 @@ TEST(function_processing, anonymous_struct_local_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     HDL_struct_type check_struct;
@@ -1302,6 +1345,7 @@ TEST(function_processing, anonymous_enum_local_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     HDL_enum_type check_enum;
@@ -1348,6 +1392,7 @@ TEST(function_processing, return_statement_in_function) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("compute");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
     auto ret = std::make_shared<Expression_v2>();

@@ -269,16 +269,36 @@ void Type_engine::stop_expression() {
     if (expr_factory.get_level() == 0) {
         auto expr = expr_factory.get_expression_v2();
         if (expr.has_value()) {
-            if (expr->get_operation() != Expression_v2::none) {
-                r_factory.add_expression(Expression_v2::unwrap(expr.value()));
-            } else if (auto lhs = expr->get_lhs()) {
-                r_factory.add_expression(lhs);
-            } else {
-                r_factory.add_expression(Expression_v2::unwrap(expr.value()));
-            }
+            std::shared_ptr<Expression_base> value;
+            if (expr->get_operation() == Expression_v2::none) value = expr->get_lhs();
+            if (!value) value = Expression_v2::unwrap(expr.value());
+            // Inside a call a completed expression is one of its arguments
+            if (in_function_call()) call_stack.back()->consume(value);
+            else r_factory.add_expression(value);
         }
         expr_factory.clear_expression();
     }
+}
+
+void Type_engine::start_function_call(const std::string &name) {
+    auto call = std::make_unique<function_calls_factory>();
+    call->set_language(hdl_language::system_verilog);
+    call->start_function(name);
+    call_stack.push_back(std::move(call));
+    expr_factory.pause();
+    expr_factory.push_level();
+}
+
+void Type_engine::add_call_argument(const std::shared_ptr<Expression_base> &arg) {
+    if (in_function_call() && arg) call_stack.back()->consume(arg);
+}
+
+void Type_engine::stop_function_call() {
+    if (!in_function_call()) return;
+    auto call = call_stack.back()->result();
+    call_stack.pop_back();
+    expr_factory.pop_level();
+    expr_factory.consume(call);
 }
 
 void Type_engine::set_base_type(const std::shared_ptr<hdl_type>  &t) {

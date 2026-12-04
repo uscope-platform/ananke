@@ -436,6 +436,7 @@ TEST(sv_class_tracking, methods_basic) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("get_x");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_target("get_x");
     stmt->set_value(std::make_shared<Identifier_token>(qualified_identifier("x")));
@@ -497,6 +498,7 @@ TEST(sv_class_tracking, method_in_nested_class) {
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
     check_f.set_name("get");
+    check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     auto stmt = std::make_shared<hdl_assignment_statement>();
     stmt->set_target("get");
     stmt->set_value(std::make_shared<Numeric_token>("1"));

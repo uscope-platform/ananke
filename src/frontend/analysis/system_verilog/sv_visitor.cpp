@@ -123,6 +123,8 @@ void sv_visitor::route_expression_text(const std::string& text) {
     if(loops_factory.in_loop() && !f_owns_loop_body) {
         loops_factory.add_component(make_loop_aware_value(text));
     }
+    // The name making up a data type argument has already been passed to the call
+    if (type_engine.in_function_call() && in_type_argument) return;
     if(type_engine.active() || type_engine.is_ranging()){
         type_engine.add_component(sv_parsing_helpers::make_value(text));
     } else if(!in_streaming_slice && !in_type_argument && params_factory.is_component_relevant()){
@@ -1591,7 +1593,8 @@ void sv_visitor::enterData_type(sv2017::Data_typeContext *ctx) {
 }
 
 void sv_visitor::exitData_type(sv2017::Data_typeContext *ctx) {
-    type_engine.close_packed_dimensions();
+    // A call argument parsed as a data type does not end the enclosing dimension
+    if (!type_engine.in_function_call()) type_engine.close_packed_dimensions();
     if (type_engine.active() && ctx->struct_union()) {
         if (type_engine.is_nested()) {
             auto completed = type_engine.stop_composite_type_declaration("", true);
@@ -1619,6 +1622,17 @@ std::vector<std::shared_ptr<hdl_statement_base>> sv_visitor::get_entities() {
 }
 
 void sv_visitor::enterPrimaryTfCall(sv2017::PrimaryTfCallContext *ctx) {
+    const bool function_declaration =
+        in_function_var_decl || in_function_argument_decl || in_function_return_decl;
+    if (function_declaration && type_engine.is_ranging() && expression_in_decl_dimensions(ctx)) {
+        type_engine.start_function_call(ctx->any_system_tf_identifier()->getText());
+        // A lone identifier argument parses as a data type
+        if (ctx->data_type()) {
+            in_type_argument = true;
+            type_engine.add_call_argument(build_data_type_expression(ctx->data_type()));
+        }
+        return;
+    }
     if(params_factory.is_component_relevant() || f_factory.is_active()){
         std::string call_name = ctx->any_system_tf_identifier()->getText();
         if (!call_name.empty() && call_name[0] == '$' && !is_known_system_function(call_name.substr(1))) {
@@ -1833,6 +1847,10 @@ void sv_visitor::exitPrimaryTfCall(sv2017::PrimaryTfCallContext *ctx) {
         }
     }
     in_type_argument = false;
+    if (type_engine.in_function_call()) {
+        type_engine.stop_function_call();
+        return;
+    }
     if(params_factory.is_component_relevant()) {
         params_factory.stop_function_call();
     }
@@ -2823,8 +2841,8 @@ void sv_visitor::enterVariable_dimension(sv2017::Variable_dimensionContext *ctx)
     if (auto *dt = dynamic_cast<sv2017::Data_typeContext *>(ctx->parent)) {
         if (dt->data_type_primitive()) packed_ctx = true;
         // Dimensions written after a type name are packed ones too. Only
-        // function locals rely on it so far.
-        else if (dt->package_or_class_scoped_path() && in_function_var_decl) packed_ctx = true;
+        // function locals and results rely on it so far.
+        else if (dt->package_or_class_scoped_path() && (in_function_var_decl || in_function_return_decl)) packed_ctx = true;
     } else if (dynamic_cast<sv2017::Enum_base_typeContext *>(ctx->parent)) {
         packed_ctx = true;
     }
@@ -3116,9 +3134,46 @@ void sv_visitor::enterUntyped_function_declaration(sv2017::Untyped_function_decl
     f_factory.set_name(name);
 }
 
+void sv_visitor::enterFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) {
+    pending_return_type.reset();
+    if (!dynamic_cast<sv2017::Function_declarationContext *>(ctx->parent)) return;
+    auto *dv = ctx->data_type_or_void();
+    auto *dt = dv ? dv->data_type() : nullptr;
+    if (dt) {
+        // Integral built-ins and known type names: the result is converted to
+        // them. Anything else is routed by name, or has no width to record.
+        auto *primitive = dt->data_type_primitive();
+        auto *path = dt->package_or_class_scoped_path();
+        const bool integral = primitive && primitive->integer_type();
+        const bool known_name = path && type_engine.has_type(path->getText()) &&
+            type_engine.get_type(path->getText())->is<HDL_simple_type>();
+        if (!integral && !known_name) return;
+        in_function_return_decl = true;
+        setup_data_type(dt);
+    } else if (ctx->implicit_data_type()) {
+        in_function_return_decl = true;
+        type_engine.set_base_type(std::make_shared<HDL_simple_type>());
+    } else {
+        return;
+    }
+    type_engine.start_range();
+}
+
+void sv_visitor::exitFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) {
+    if (!in_function_return_decl) return;
+    in_function_return_decl = false;
+    auto declared = type_engine.finalize_type();
+    auto *implicit = ctx->implicit_data_type();
+    if (implicit && implicit->signing() && declared && declared->is<HDL_simple_type>())
+        declared->as<HDL_simple_type>().set_signed(implicit->signing()->getText() == "signed");
+    pending_return_type = declared;
+}
+
 void sv_visitor::exitFunction_declaration(sv2017::Function_declarationContext *ctx) {
     check_scope_declarations(ctx, true);
     auto func_type = ctx->function_data_type_or_implicit();
+    if (func_type && pending_return_type) f_factory.set_return_type(pending_return_type);
+    pending_return_type.reset();
     std::string ret_type_name;
     if (func_type) {
         auto dv = func_type->data_type_or_void();

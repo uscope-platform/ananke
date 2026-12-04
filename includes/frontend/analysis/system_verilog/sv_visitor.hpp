@@ -271,6 +271,8 @@ public:
 
     void enterTf_port_item(sv2017::Tf_port_itemContext *ctx) override;
     void exitTf_port_item(sv2017::Tf_port_itemContext *ctx) override;
+    void enterFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) override;
+    void exitFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) override;
     void exitTf_port_list(sv2017::Tf_port_listContext *ctx) override;
 
     void enterData_declaration(sv2017::Data_declarationContext *ctx) override;
@@ -330,6 +332,9 @@ private:
     bool in_param_declaration = false;
     bool in_function_var_decl = false;
     bool in_function_argument_decl = false;
+    bool in_function_return_decl = false;
+    // The return type precedes the function name, which starts the factory.
+    std::shared_ptr<hdl_type> pending_return_type;
     bool in_function_composite_decl = false;
     // Assignment value seen when a function-local declaration started; used to
     // tell a real initializer apart from a stale value at declaration end.

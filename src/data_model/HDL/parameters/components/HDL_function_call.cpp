@@ -606,9 +606,8 @@ bool HDL_function_call::walk_body(
                 const auto key = instance.empty() ? target.get_name() : instance.front() + "." + target.get_name();
                 if (auto shape = variable_targets.find(key); shape != variable_targets.end()) {
                     convert_to_target(val.value(), shape->second, index != nullptr);
-                    // An index selects an element only in an array; the
-                    // function result is left to its own conversion.
-                    if (key != fcn_name && (!index || shape->second.is_array))
+                    // An index selects an element only in an array.
+                    if (!index || shape->second.is_array)
                         truncate_to_target(val.value(), shape->second);
                 }
             }
@@ -860,8 +859,11 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
                 record_variable(local->get_name() + "." + member.name, member.type);
         }
     }
-    // Built-in integral return types are not recorded on the definition.
-    if (!linked_->get_return_type()) variable_targets[function_name] = {64, true};
+    // Without a recorded return type reals are still rounded, but the width is unknown.
+    if (!linked_->get_return_type()) {
+        variable_targets[function_name] = {64, true};
+        variable_targets[function_name].exact_width = false;
+    }
     else if (!returns_real(linked_->get_return_type())) record_variable(function_name, linked_->get_return_type());
 
     // 5. Walk the SHARED definition body read-only. Nothing here writes
