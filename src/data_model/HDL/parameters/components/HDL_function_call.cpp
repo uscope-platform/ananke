@@ -129,6 +129,26 @@ void HDL_function_call::apply_member_assignment(
             if (rt && rt->is<HDL_struct_type>()) {
                 value_map[idx] = slice[0];
                 size_map[idx] = 0;
+                return;
+            }
+            std::optional<resolved_type> return_type;
+            if (!index && rt && rt->is<HDL_simple_type>()) return_type = rt->evaluate_type(ctx);
+            if (return_type && return_type->unpacked_sizes.size() == 1) {
+                // Returning a whole unpacked array: every element keeps its own
+                // slot, converted to the declared element type.
+                const bool is_signed = rt->as<HDL_simple_type>().get_signed();
+                const uint64_t width = return_type->packed_sizes.empty() ? 0 : packed_width(*return_type);
+                value_map.clear();
+                size_map.clear();
+                for (size_t i = 0; i < slice.size(); ++i) {
+                    hdl_integer element = slice[i];
+                    if (width > 0) {
+                        element = is_signed ? type_cast_engine::to_signed(element, width)
+                                            : type_cast_engine::to_unsigned(element, width);
+                    }
+                    value_map[static_cast<int64_t>(i)] = element;
+                    size_map[static_cast<int64_t>(i)] = element.get_size();
+                }
             } else {
                 hdl_integer packed = 0;
                 int64_t shift = 0;

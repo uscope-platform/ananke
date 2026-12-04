@@ -114,27 +114,28 @@ std::expected<resolved_parameter, solver_errors> Cast::evaluate(const std::map<q
         // struct's packed width inside function bodies).
         if (target_type == "bit" || target_type == "byte" ||
             target_type == "shortint" || target_type == "longint") {
-            if (!content_val.value().is_integer()) {
-                spdlog::warn("Casting of non scalar integer values is not supported");
+            hdl_integer value;
+            if (content_val.value().is_integer()) {
+                value = content_val.value().get_integer();
+            } else if (content_val.value().is_real()) {
+                // Real operands are rounded to the nearest integer first (LRM 6.12.1).
+                value = type_cast_engine::to_int(content_val.value().get_real(), 64);
+            } else {
+                spdlog::warn("Casting of non scalar numeric values is not supported");
                 return std::unexpected{wrong_type};
             }
             if (target_type == "bit") {
-                return type_cast_engine::to_unsigned(content_val.value().get_integer(), 1);
+                return type_cast_engine::to_unsigned(value, 1);
             }
             if (target_type == "byte") {
-                return type_cast_engine::to_signed(content_val.value().get_integer(), 8);
+                return type_cast_engine::to_signed(value, 8);
             }
             if (target_type == "shortint") {
-                return type_cast_engine::to_signed(content_val.value().get_integer(), 16);
+                return type_cast_engine::to_signed(value, 16);
             }
-            return type_cast_engine::to_signed(content_val.value().get_integer(), 64);
+            return type_cast_engine::to_signed(value, 64);
         }
 
-        // --- NEW: User-Defined / Complex Packed Types (Structs, Enums, Unions) ---
-        // With no incoming container (e.g. an enum cast of a loop variable
-        // accumulated into an untyped parameter) size from the precomputed
-        // fallback above (64-bit default, content width when known) instead
-        // of bailing: small scalar values pass through unchanged.
         if (content_val.value().is_integer()) {
             auto raw_val = content_val.value().get_integer();
 

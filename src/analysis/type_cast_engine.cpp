@@ -44,6 +44,6 @@ hdl_integer type_cast_engine::to_int(double in, uint64_t container_size) {
         intermediate = static_cast<int64_t>(rounded);
     }
 
-    hdl_integer intermediate_val = static_cast<int64_t>(rounded);
+    hdl_integer intermediate_val = intermediate;
     return to_signed(intermediate_val, container_size);
 }

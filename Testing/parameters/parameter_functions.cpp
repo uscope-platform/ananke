@@ -2955,3 +2955,82 @@ TEST(parameter_extraction, concat_lvalue_dynamic_member_in_function) {
 
     EXPECT_EQ(defaults.at(qualified_identifier("TEST_DYN")).get_integer().get_value(), 2779096485LL);
 }
+
+TEST(parameter_extraction, real_rom_generation_function) {
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter integer N_BITS = 3,
+            parameter integer OUTPUT_WIDTH = N_BITS + 3
+        )();
+            typedef logic [OUTPUT_WIDTH-2:0] rom_t [2**N_BITS];
+
+            function automatic rom_t gen_rom();
+                rom_t   result;
+                real    interval_start, interval_end, midpoint_rec;
+                longint midpoint_rec_fixed, max_val;
+
+                max_val = (longint'(1) << OUTPUT_WIDTH) - 1;
+                for (int i = 0; i < 2**N_BITS; i++) begin
+                    interval_start = 1.0 + real'(i) / (2.0**N_BITS);
+                    interval_end = interval_start + 1.0 / (2.0**N_BITS);
+                    midpoint_rec = 2.0 / (interval_start + interval_end);
+                    midpoint_rec_fixed = longint'(midpoint_rec * (2.0**OUTPUT_WIDTH));
+                    if (midpoint_rec_fixed >max_val) midpoint_rec_fixed = max_val;
+                    result[i] = midpoint_rec_fixed[OUTPUT_WIDTH-2:0];
+                end
+                return result;
+            endfunction
+
+            localparam rom_t ROM = gen_rom();
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    // Midpoint reciprocals scaled by 2^6 round to 60, 54, 49, 45, 41, 38, 35, 33; the ROM keeps bits [4:0].
+    mdarray<hdl_integer> rom;
+    rom.set_1d_slice({0, 0}, {28, 22, 17, 13, 9, 6, 3, 1});
+
+    ASSERT_TRUE(defaults.contains(qualified_identifier("ROM")));
+    ASSERT_EQ(resolved_parameter(rom), defaults.at(qualified_identifier("ROM")));
+}
+
+
+TEST(parameter_extraction, real_to_integral_cast) {
+    // Real operands are rounded to the nearest integer, halves away from zero,
+    // before taking the width and signedness of the target (LRM 6.12.1).
+    auto test_pattern = R"(
+        module test_mod #(
+        )();
+            localparam longint TEST_LONGINT = longint'(2.5);
+            localparam shortint TEST_SHORTINT = shortint'(-2.5);
+            localparam byte TEST_BYTE = byte'(129.2);
+            localparam bit TEST_BIT = bit'(2.7);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("TEST_LONGINT"), 3},
+        {qualified_identifier("TEST_SHORTINT"), -3},
+        {qualified_identifier("TEST_BYTE"), -127},
+        {qualified_identifier("TEST_BIT"), 1}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name));
+    }
+}
