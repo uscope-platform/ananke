@@ -14,6 +14,7 @@
 //  limitations under the License.
 
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "analysis/type_cast_engine.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -101,6 +102,23 @@ std::expected<resolved_parameter, solver_errors> HDL_parameter::cast_result(
     const std::optional<resolved_type> &sizes
     ) {
     auto t = type->as<HDL_simple_type>();
+    if (t.get_real() && in.is_integer()) return resolved_parameter(in.get_integer().to_double());
+    if (!t.get_real() && in.is_real()) {
+        // A parameter declared without an integral type or a range keeps the real value
+        const auto &name = t.get_type_name();
+        const bool has_range = !t.get_packed_dimensions().empty();
+        static const std::set<std::string> integral_names = {
+            "bit", "logic", "reg", "byte", "shortint", "int", "longint", "integer", "time"};
+        if (!integral_names.contains(name) && !(name.empty() && has_range)) return in;
+        uint64_t width = 1;
+        if (sizes.has_value() && !sizes->packed_sizes.empty()) width = packed_width(*sizes);
+        else if (name == "byte") width = 8;
+        auto val = type_cast_engine::to_int(in.get_real(), 64);
+        val = t.get_signed() ? type_cast_engine::to_signed(val, width) : type_cast_engine::to_unsigned(val, width);
+        val.set_signed(t.get_signed());
+        val.set_size(static_cast<int64_t>(width));
+        return val;
+    }
     if (in.is_integer()) {
         // An unsigned value using the 64th bit takes the sign of a signed parameter
         if (t.get_signed() && in.get_integer().is_wide() && sizes.has_value() && !sizes->packed_sizes.empty()

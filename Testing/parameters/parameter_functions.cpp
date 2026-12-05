@@ -4369,6 +4369,7 @@ TEST(parameter_extraction, unsigned_64_bit_values) {
             localparam int TOP = BIG[63];
             localparam int CAST_INT = int'(BIG);
             localparam int MODULO = BIG % 64'd10;
+            localparam int DIFF_MODULO = (BIG - 64'd5) % 64'd7;
         endmodule
     )";
 
@@ -4379,7 +4380,172 @@ TEST(parameter_extraction, unsigned_64_bit_values) {
         {qualified_identifier("LOW_HALF"), 5},
         {qualified_identifier("TOP"), 1},
         {qualified_identifier("CAST_INT"), 5},
-        {qualified_identifier("MODULO"), 5}
+        {qualified_identifier("MODULO"), 5},
+        {qualified_identifier("DIFF_MODULO"), 5}
+    });
+}
+
+TEST(parameter_extraction, parameter_converted_to_declared_type) {
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam real FROM_INT = 3;
+            localparam real FROM_DIVISION = 3 / 2;
+            localparam realtime FROM_NEGATIVE = -3;
+            localparam int TO_INT = 2.6;
+            localparam int TO_INT_NEGATIVE = -2.5;
+            localparam integer TO_INTEGER = 2.4;
+            localparam longint TO_LONGINT = 5.5;
+            localparam byte TO_BYTE = 199.6;
+            localparam bit [3:0] TO_NIBBLE = 17.7;
+            localparam [7:0] TO_RANGE = 300.2;
+            localparam logic TO_BIT = 2.6;
+            localparam UNTYPED = 2.5;
+            localparam signed UNTYPED_SIGNED = 2.5;
+            parameter UNTYPED_PARAMETER = 7.5;
+
+            localparam int USE_FROM_INT = int'(FROM_INT / 2 * 10.0);
+            localparam int USE_FROM_DIVISION = int'(FROM_DIVISION / 2 * 10.0);
+            localparam int USE_FROM_NEGATIVE = int'(FROM_NEGATIVE / 2 * 10.0);
+            localparam int USE_UNTYPED = int'(UNTYPED * 10.0);
+            localparam int USE_UNTYPED_SIGNED = int'(UNTYPED_SIGNED * 10.0);
+            localparam int USE_UNTYPED_PARAMETER = int'(UNTYPED_PARAMETER * 10.0);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("TO_INT"), 3},
+        {qualified_identifier("TO_INT_NEGATIVE"), -3},
+        {qualified_identifier("TO_INTEGER"), 2},
+        {qualified_identifier("TO_LONGINT"), 6},
+        {qualified_identifier("TO_BYTE"), -56},
+        {qualified_identifier("TO_NIBBLE"), 2},
+        {qualified_identifier("TO_RANGE"), 44},
+        {qualified_identifier("TO_BIT"), 1},
+        {qualified_identifier("USE_FROM_INT"), 15},
+        {qualified_identifier("USE_FROM_DIVISION"), 5},
+        {qualified_identifier("USE_FROM_NEGATIVE"), -15},
+        {qualified_identifier("USE_UNTYPED"), 25},
+        {qualified_identifier("USE_UNTYPED_SIGNED"), 25},
+        {qualified_identifier("USE_UNTYPED_PARAMETER"), 75}
+    });
+}
+
+TEST(parameter_extraction, parameter_converted_to_signed_range) {
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam signed [3:0] TO_SIGNED_RANGE = 8.6;
+            localparam int USE_SIGNED_RANGE = TO_SIGNED_RANGE;
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("TO_SIGNED_RANGE"), -7},
+        {qualified_identifier("USE_SIGNED_RANGE"), -7}
+    });
+}
+
+TEST(parameter_extraction, constant_function_builtin_typedef) {
+    // A typedef of a built in type keeps its width and sign. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            typedef byte byte_t;
+            typedef bit one_t;
+            typedef int int_t;
+
+            function automatic int byte_dims(input byte_t [1:0] v);
+                byte_dims = v;
+            endfunction
+
+            function automatic int bit_dims(input one_t [3:0] v);
+                bit_dims = v;
+            endfunction
+
+            function automatic int byte_arg(input byte_t v);
+                byte_arg = v;
+            endfunction
+
+            function automatic int byte_local();
+                byte_t a;
+                a = 200;
+                byte_local = a;
+            endfunction
+
+            function automatic int int_arg(input int_t v);
+                int_arg = v;
+            endfunction
+
+            localparam int BYTE_DIMS = byte_dims(70000);
+            localparam int BIT_DIMS = bit_dims(300);
+            localparam int BYTE_ARG = byte_arg(200);
+            localparam int BYTE_LOCAL = byte_local();
+            localparam int INT_ARG = int_arg(64'h1_0000_0005);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("BYTE_DIMS"), 4464},
+        {qualified_identifier("BIT_DIMS"), 12},
+        {qualified_identifier("BYTE_ARG"), -56},
+        {qualified_identifier("BYTE_LOCAL"), -56},
+        {qualified_identifier("INT_ARG"), 5}
+    });
+}
+
+TEST(parameter_extraction, constant_function_result_bit_write) {
+    // The result keeps its bits when read back after a single bit write. Expected value is the one Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic bit [7:0] partial_read();
+                partial_read = 0;
+                partial_read[2] = 1;
+                partial_read = partial_read + 1;
+            endfunction
+
+            localparam int PARTIAL_READ = partial_read();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("PARTIAL_READ"), 5}
+    });
+}
+
+TEST(parameter_extraction, comparison_with_negative_values) {
+    // A comparison gives 1 or 0. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam int EQ_WIDE = 64'hFFFF_FFFF_FFFF_FFFF == -1;
+            localparam int EQ_SMALL = 32'hFFFF_FFFF == -1;
+            localparam int EQ_PLAIN = 5 == 5;
+            localparam int NOT_EQ = 64'hFFFF_FFFF_FFFF_FFFF != 5;
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("EQ_WIDE"), 1},
+        {qualified_identifier("EQ_SMALL"), 1},
+        {qualified_identifier("EQ_PLAIN"), 1},
+        {qualified_identifier("NOT_EQ"), 1}
+    });
+}
+
+TEST(parameter_extraction, parameter_real_array) {
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam real A [2] = '{1.5, 2.5};
+            localparam real B [2] = '{3, 4};
+
+            localparam int PARAM_REALS = int'(A[0] * 10.0 + A[1] * 100.0);
+            localparam int PARAM_INTS_IN_REAL = int'(B[0] / 2 * 10.0);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("PARAM_REALS"), 265},
+        {qualified_identifier("PARAM_INTS_IN_REAL"), 15}
     });
 }
 
