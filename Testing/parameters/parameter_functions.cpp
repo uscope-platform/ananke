@@ -4323,12 +4323,24 @@ TEST(parameter_extraction, constant_function_struct_argument) {
                 a_struct = v.lo * 100 + v.hi;
             endfunction
 
+            typedef struct packed {
+                bit [3:0] top;
+                pair_t inner;
+            } nested_t;
+
+            function automatic int a_nested(input nested_t v);
+                a_nested = v.top * 1000 + v.inner.hi * 100 + v.inner.lo;
+            endfunction
+
             localparam int A_STRUCT = a_struct(300);
+
+            localparam int A_NESTED = a_nested(12'h321);
         endmodule
     )";
 
     check_constant_function_values(test_pattern, {
-        {qualified_identifier("A_STRUCT"), 1202}
+        {qualified_identifier("A_STRUCT"), 1202},
+        {qualified_identifier("A_NESTED"), 3201}
     });
 }
 
@@ -4342,12 +4354,21 @@ TEST(parameter_extraction, constant_function_argument_width) {
                 a_packed_typedef = v * 10;
             endfunction
 
+            typedef bit signed [3:0] snibble_t;
+
+            function automatic int a_signed_typedef(input snibble_t [1:0] v);
+                a_signed_typedef = v;
+            endfunction
+
             localparam int A_PACKED_TYPEDEF = a_packed_typedef(300);
+
+            localparam int A_SIGNED_TYPEDEF = a_signed_typedef(-1);
         endmodule
     )";
 
     check_constant_function_values(test_pattern, {
-        {qualified_identifier("A_PACKED_TYPEDEF"), 440}
+        {qualified_identifier("A_PACKED_TYPEDEF"), 440},
+        {qualified_identifier("A_SIGNED_TYPEDEF"), 255}
     });
 }
 

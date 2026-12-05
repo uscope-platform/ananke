@@ -72,6 +72,13 @@ struct work_order {
 
 class parameter_solver {
 public:
+    // The members of a struct (or union) value, keyed as `id.member`
+    static std::map<qualified_identifier, resolved_parameter> extract_struct_fields(
+        const std::shared_ptr<HDL_parameter> &param,
+        const resolved_parameter &res,
+        const qualified_identifier &id,
+        const std::map<qualified_identifier, resolved_parameter> &ctx
+    );
     static std::map<qualified_identifier, resolved_parameter> process_parameters(
         const std::vector<std::shared_ptr<HDL_parameter>> &params,
         const std::map<qualified_identifier, resolved_parameter> &context,
@@ -152,12 +159,6 @@ private:
         const std::map<qualified_identifier, std::shared_ptr<hdl_type>> &parent_type_ctx,
         const std::shared_ptr<hdl_resource_statement> &parent_resource,
         const std::shared_ptr<data_store> &d_store
-    );
-    static std::map<qualified_identifier, resolved_parameter> extract_struct_fields(
-        const std::shared_ptr<HDL_parameter> &param,
-        const resolved_parameter &res,
-        const qualified_identifier &id,
-        const std::map<qualified_identifier, resolved_parameter> &ctx
     );
     static std::map<qualified_identifier, resolved_parameter> extract_enum_values(
         const std::shared_ptr<HDL_parameter> &param

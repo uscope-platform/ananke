@@ -400,10 +400,14 @@ void sv_visitor::exitName_of_instance(sv2017::Name_of_instanceContext *ctx) {
 bool sv_visitor::start_argument_type(sv2017::Data_type_or_implicitContext *dti) {
     // Only types whose width is fully known are recorded, as the actuals are
     // truncated to it: not an unknown type name (it would look like a single
-    // bit), nor dimensions added on top of a type name.
+    // bit). Dimensions can only be added to a type name that has its own.
     if (auto *dt = dti->data_type()) {
         auto *path = dt->package_or_class_scoped_path();
-        const bool known_name = path && dt->variable_dimension().empty() && type_engine.has_type(path->getText());
+        bool known_name = path && type_engine.has_type(path->getText());
+        if (known_name && !dt->variable_dimension().empty()) {
+            const auto base = type_engine.get_type(path->getText());
+            known_name = base->is<HDL_simple_type>() && !base->as<HDL_simple_type>().get_packed_dimensions().empty();
+        }
         if (!dt->data_type_primitive() && !known_name) return false;
     }
     in_function_argument_decl = true;
@@ -418,6 +422,11 @@ std::shared_ptr<hdl_type> sv_visitor::finish_argument_type(sv2017::Data_type_or_
     auto *implicit = dti->implicit_data_type();
     if (implicit && implicit->signing() && declared && declared->is<HDL_simple_type>())
         declared->as<HDL_simple_type>().set_signed(implicit->signing()->getText() == "signed");
+    // A packed array of a type is unsigned even when the type is signed
+    auto *dt = dti->data_type();
+    if (dt && dt->package_or_class_scoped_path() && !dt->variable_dimension().empty() &&
+        declared && declared->is<HDL_simple_type>())
+        declared->as<HDL_simple_type>().set_signed(false);
     return declared;
 }
 
@@ -2912,8 +2921,9 @@ void sv_visitor::enterVariable_dimension(sv2017::Variable_dimensionContext *ctx)
     if (auto *dt = dynamic_cast<sv2017::Data_typeContext *>(ctx->parent)) {
         if (dt->data_type_primitive()) packed_ctx = true;
         // Dimensions written after a type name are packed ones too. Only
-        // function locals and results rely on it so far.
-        else if (dt->package_or_class_scoped_path() && (in_function_var_decl || in_function_return_decl)) packed_ctx = true;
+        // function locals, arguments and results rely on it so far.
+        else if (dt->package_or_class_scoped_path() &&
+                 (in_function_var_decl || in_function_argument_decl || in_function_return_decl)) packed_ctx = true;
     } else if (dynamic_cast<sv2017::Enum_base_typeContext *>(ctx->parent)) {
         packed_ctx = true;
     }

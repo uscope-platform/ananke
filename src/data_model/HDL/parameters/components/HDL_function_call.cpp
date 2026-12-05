@@ -27,6 +27,7 @@
 #include "analysis/type_cast_engine.hpp"
 
 #include "analysis/loop_solver.hpp"
+#include "analysis/parameter_solver.hpp"
 #include "data_model/HDL/statement/hdl_while_statement.hpp"
 #include "data_model/HDL/statement/hdl_repeat_statement.hpp"
 #include "data_model/HDL/statement/hdl_do_while_statement.hpp"
@@ -807,6 +808,14 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     for (size_t i = 0; i < arg_names.size(); ++i) {
         if (!actual_vals[i].has_value()) continue;
         call_ctx[qualified_identifier(arg_names[i])] = actual_vals[i].value();
+        // An integer passed to a struct argument is read through its members
+        if (const auto type = linked_->get_argument_type(arg_names[i]); type && actual_vals[i]->is_integer()) {
+            const auto argument = std::make_shared<HDL_parameter>(arg_names[i]);
+            argument->set_type(type);
+            for (const auto &[member, value] : parameter_solver::extract_struct_fields(
+                     argument, actual_vals[i].value(), qualified_identifier(arg_names[i]), call_ctx))
+                call_ctx[member] = value;
+        }
         if (matched[i] && matched[i]->is<Identifier_token>()) {
             const auto &actual_id = matched[i]->as<Identifier_token>().get_value();
             std::vector<std::string> actual_path = actual_id.get_instance();
