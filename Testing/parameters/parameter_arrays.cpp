@@ -1861,3 +1861,52 @@ TEST(parameter_extraction, array_typedef_used_with_more_dimensions) {
         EXPECT_EQ(value, defaults.at(name)) << name.get_name();
     }
 }
+
+TEST(parameter_extraction, nested_array_with_mixed_directions) {
+    // Every dimension of an assignment pattern fills its elements left to right as
+    // declared, whatever the direction of the other dimensions. Expected values are
+    // the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam int D [1:0][0:2] = '{'{1, 2, 3}, '{4, 5, 6}};
+            localparam int E [0:1][2:0] = '{'{1, 2, 3}, '{4, 5, 6}};
+            localparam int C [1][2] = '{'{8, 9}};
+
+            localparam int D_10 = D[1][0];
+            localparam int D_12 = D[1][2];
+            localparam int D_00 = D[0][0];
+            localparam int D_02 = D[0][2];
+            localparam int E_02 = E[0][2];
+            localparam int E_00 = E[0][0];
+            localparam int E_12 = E[1][2];
+            localparam int E_10 = E[1][0];
+            localparam int C_00 = C[0][0];
+            localparam int C_01 = C[0][1];
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("D_10"), 1},
+        {qualified_identifier("D_12"), 3},
+        {qualified_identifier("D_00"), 4},
+        {qualified_identifier("D_02"), 6},
+        {qualified_identifier("E_02"), 1},
+        {qualified_identifier("E_00"), 3},
+        {qualified_identifier("E_12"), 4},
+        {qualified_identifier("E_10"), 6},
+        {qualified_identifier("C_00"), 8},
+        {qualified_identifier("C_01"), 9}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.get_name();
+    }
+}
