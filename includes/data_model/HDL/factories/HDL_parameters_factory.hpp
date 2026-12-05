@@ -97,6 +97,7 @@ public:
     void start_call_argument();
     void stop_call_argument();
     void set_call_argument_name(const std::string &name);
+    void skip_to_call_argument(size_t position);
 
     bool in_packed_context() const {return ctx == param_context::packed_dim; }
     bool is_param_assignment() const {return ctx == param_context::declaration;}

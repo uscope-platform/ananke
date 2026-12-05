@@ -515,6 +515,10 @@ void HDL_parameters_factory::stop_function_call() {
     }
 }
 
+void HDL_parameters_factory::skip_to_call_argument(size_t position) {
+    if (auto *call = top_as<function_calls_factory>()) call->skip_to_argument(position);
+}
+
 void HDL_parameters_factory::set_call_argument_name(const std::string &name) {
     if (auto *call = top_as<function_calls_factory>()) call->set_next_argument_name(name);
 }

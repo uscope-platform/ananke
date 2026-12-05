@@ -4233,8 +4233,8 @@ TEST(parameter_extraction, constant_function_old_style_arguments) {
 }
 
 TEST(parameter_extraction, constant_function_argument_matching) {
-    // Mixed and nested named arguments, defaults depending on the surrounding
-    // scope, and functions without a port list.
+    // Skipped positions, mixed and nested named arguments, defaults depending on
+    // the surrounding scope, and functions without a port list.
     auto test_pattern = R"(
         module test_mod;
             localparam BASE = 4;
@@ -4251,6 +4251,10 @@ TEST(parameter_extraction, constant_function_argument_matching) {
                 inner_call = join3(.c(x), .a(twice(.v(x))));
             endfunction
 
+            function automatic int skip_inside(input int x);
+                skip_inside = join3(, x, twice(x));
+            endfunction
+
             function automatic int old_list;
                 input int a, b;
                 input [3:0] c;
@@ -4262,6 +4266,16 @@ TEST(parameter_extraction, constant_function_argument_matching) {
             endfunction
 
             localparam int DEFAULTS = join3();
+
+            localparam int SKIPPED = join3(, 5);
+
+            localparam int SKIPPED_TWO = join3(, , 3);
+
+            localparam int SKIPPED_MIDDLE = join3(4, , 6);
+
+            localparam int SKIPPED_NAMED = join3(, .c(7));
+
+            localparam int SKIPPED_IN_BODY = skip_inside(8);
 
             localparam int MIXED = join3(7, .c(9));
 
@@ -4281,6 +4295,11 @@ TEST(parameter_extraction, constant_function_argument_matching) {
 
     check_constant_function_values(test_pattern, {
         {qualified_identifier("DEFAULTS"), 10208},
+        {qualified_identifier("SKIPPED"), 10508},
+        {qualified_identifier("SKIPPED_TWO"), 10203},
+        {qualified_identifier("SKIPPED_MIDDLE"), 40206},
+        {qualified_identifier("SKIPPED_NAMED"), 10207},
+        {qualified_identifier("SKIPPED_IN_BODY"), 10816},
         {qualified_identifier("MIXED"), 70209},
         {qualified_identifier("EMPTY_NAMED"), 10304},
         {qualified_identifier("NESTED"), 80106},

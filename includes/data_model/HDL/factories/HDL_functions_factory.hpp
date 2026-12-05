@@ -117,6 +117,7 @@ public:
     void start_call_argument();
     void stop_call_argument();
     void set_call_argument_name(const std::string &name);
+    void skip_to_call_argument(size_t position);
     void set_function_package_prefix(const std::string &p);
     void set_language(hdl_language l) { language = l; }
     void add_call_argument(const std::shared_ptr<Expression_base> &ec);

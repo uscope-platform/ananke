@@ -32,6 +32,8 @@ public:
 
     // The next consumed value is passed by this name
     void set_next_argument_name(const std::string &name) { pending_name = name; }
+    // Leaves positions empty, as in `f(, 5)`, until `position` arguments are held
+    void skip_to_argument(size_t position);
     void consume(const std::shared_ptr<Expression_base> &arg) override;
     bool active() const override;
     std::shared_ptr<Expression_base> result() override;

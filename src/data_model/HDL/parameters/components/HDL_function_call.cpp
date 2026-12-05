@@ -999,8 +999,9 @@ std::string HDL_function_call::print() const {
     if (!package_prefix.empty()) result<< package_prefix << "::";
     result << function_name << "(";
     for(int i = 0; i< arguments.size(); i++) {
+        // A null argument is a skipped position
         if (!argument_names[i].empty()) result << "." << argument_names[i] << "(" << arguments[i]->print() << ")";
-        else result << arguments[i]->print();
+        else if (arguments[i]) result << arguments[i]->print();
         if( arguments.size()>1 && i<arguments.size()-1) result << ", ";
     }
     result << ")";
@@ -1018,7 +1019,8 @@ bool HDL_function_call::isEqual(const Expression_base &other) const {
     is_equal &= function_name == rhs.function_name;
     if (arguments.size() != rhs.arguments.size()) return false;
     for (int i = 0; i< arguments.size(); i++) {
-        is_equal &= *arguments[i] == *rhs.arguments[i];
+        if (arguments[i] && rhs.arguments[i]) is_equal &= *arguments[i] == *rhs.arguments[i];
+        else is_equal &= arguments[i] == rhs.arguments[i];
     }
     is_equal &= argument_names == rhs.argument_names;
     // Deliberately link-insensitive: equality is structural on the call, so

@@ -2160,6 +2160,16 @@ void sv_visitor::enterExpression(sv2017::ExpressionContext *ctx) {
     // Initializers of module-scope signals are not tracked yet; only the
     // [...] dimension bounds feed the type engine.
     if (capturing_module_signal && !expression_in_decl_dimensions(ctx)) return;
+    if (auto *list = dynamic_cast<sv2017::List_of_argumentsContext *>(ctx->parent)) {
+        // The position of a positional argument is the number of commas before it
+        size_t position = 0;
+        for (auto *child : list->children) {
+            if (child == ctx) break;
+            if (child->getText() == ",") ++position;
+        }
+        params_factory.skip_to_call_argument(position);
+        f_factory.skip_to_call_argument(position);
+    }
     // Initializers of function-local variables belong to the function, even
     // though ranging is still active for the declaration: only [...] dimension
     // bounds stay on the type-engine path.

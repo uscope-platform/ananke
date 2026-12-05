@@ -43,6 +43,11 @@ void function_calls_factory::set_package_prefix(const std::string &p) {
     if (!is_builtin) new_call.add_package_prefix(p);
 }
 
+void function_calls_factory::skip_to_argument(size_t position) {
+    if (is_builtin) return;
+    while (new_call.get_arguments().size() < position) new_call.add_argument(nullptr);
+}
+
 void function_calls_factory::consume(const std::shared_ptr<Expression_base> &arg) {
     if (is_builtin)
         new_builtin->add_argument(arg);
