@@ -79,6 +79,7 @@ public:
         result.packed_sizes.push_back(max_width);
         result.packed_ascending.push_back(true);
         result.packed_struct = packed;
+        if (!prepend_packed_sizes(context, result)) return std::nullopt;
         return result;
     }
 
@@ -91,6 +92,10 @@ public:
         for (auto &m : members) {
             if (m.type) result.merge(m.type->get_dependencies());
         }
+        for (auto &dim : packed_dimensions) {
+            if (dim.first_bound) result.merge(dim.first_bound->get_dependencies());
+            if (dim.second_bound) result.merge(dim.second_bound->get_dependencies());
+        }
         return result;
     }
 
@@ -99,7 +104,7 @@ public:
         for (const auto &m : members) {
             m_json.push_back({{"name", m.name}, {"type", m.type ? m.type->dump() : nlohmann::json()}});
         }
-        return {{"kind", "union"}, {"packed", packed}, {"members", m_json}};
+        return with_packed_dimensions({{"kind", "union"}, {"packed", packed}, {"members", m_json}});
     }
 
     [[nodiscard]] std::string to_print() const override {
@@ -115,18 +120,18 @@ public:
 
     [[nodiscard]] bool is_equal(const hdl_type &other) const override {
         if (auto *o = dynamic_cast<const HDL_union_type *>(&other)) {
-            return members == o->members && packed == o->packed;
+            return *this == *o;
         }
         return false;
     }
 
     friend bool operator==(const HDL_union_type &lhs, const HDL_union_type &rhs) {
-        return lhs.members == rhs.members && lhs.packed == rhs.packed;
+        return lhs.members == rhs.members && lhs.packed == rhs.packed && lhs.same_dimensions(rhs);
     }
 
     template<class Archive>
     void serialize(Archive & ar) {
-        ar(members, packed);
+        ar(members, packed, packed_dimensions);
     }
 };
 

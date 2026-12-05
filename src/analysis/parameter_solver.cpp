@@ -125,9 +125,9 @@ static void annotate_identifier_types(
 }
 
 namespace {
-std::shared_ptr<hdl_type> with_fused_unpacked_dims(
+std::shared_ptr<hdl_type> with_use_site_dims(
     const std::shared_ptr<hdl_type> &def,
-    const std::vector<dimension_t> &dims);
+    const hdl_type &use);
 }
 
 std::map<qualified_identifier, resolved_parameter> parameter_solver::process_parameters(
@@ -188,7 +188,7 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::process_par
             auto &ext = param->get_type()->as<HDL_external_type>();
             auto it = type_ctx.find(ext.get_value());
             if (it != type_ctx.end() && it->second) {
-                param->set_type(with_fused_unpacked_dims(it->second, ext.get_unpacked_dimensions()));
+                param->set_type(with_use_site_dims(it->second, ext));
                 type_map[qualified_identifier(param->get_name())] = param->get_type();
             }
         }
@@ -439,17 +439,16 @@ void parameter_solver::remap_keyed_literals(const std::shared_ptr<Expression_bas
 }
 
 namespace {
-// Fuse reference-site unpacked dims (e.g. the [N] in `T Arr[N]`) onto a COPY
-// of an imported typedef: the shared package object must never gain instance dims.
-// Unions carry no unpacked dims in this codebase (same as the qualified
-// path) and pass through unchanged.
-std::shared_ptr<hdl_type> with_fused_unpacked_dims(
+// Adds the dimensions written where a type is used (e.g. the [N] in `T Arr[N]`)
+// to a COPY of the typedef: the shared package object must never gain instance dims.
+std::shared_ptr<hdl_type> with_use_site_dims(
     const std::shared_ptr<hdl_type> &def,
-    const std::vector<dimension_t> &dims) {
-    if (!def || dims.empty()) return def;
-    if (def->is<HDL_simple_type>() || def->is<HDL_struct_type>() || def->is<HDL_enum_type>())
-        return def->with_outer_dimensions({}, dims);
-    return def;
+    const hdl_type &use) {
+    const auto &packed = use.get_packed_dimensions();
+    const auto &unpacked = use.get_unpacked_dimensions();
+    if (!def || (packed.empty() && unpacked.empty())) return def;
+    if (def->is<HDL_union_type>()) return def->with_outer_dimensions(packed, {});
+    return def->with_outer_dimensions(packed, unpacked);
 }
 } // namespace
 
@@ -485,8 +484,7 @@ void parameter_solver::propagate_imports(std::shared_ptr<hdl_resource_statement>
                 if (auto cur = param->get_type();
                     cur && cur->is<HDL_external_type>() &&
                     cur->as<HDL_external_type>().get_value() == type) {
-                    def = with_fused_unpacked_dims(
-                        def, cur->as<HDL_external_type>().get_unpacked_dimensions());
+                    def = with_use_site_dims(def, *cur);
                 }
                 param->set_type(def);
             }
@@ -499,7 +497,7 @@ void parameter_solver::propagate_imports(std::shared_ptr<hdl_resource_statement>
             auto &simple = cur->as<HDL_simple_type>();
             if (imported_types.contains(simple.get_type_name())) {
                 auto def = imported_types.at(simple.get_type_name());
-                if (def) param->set_type(with_fused_unpacked_dims(def, simple.get_unpacked_dimensions()));
+                if (def) param->set_type(with_use_site_dims(def, simple));
             }
         }
     }
@@ -518,7 +516,7 @@ void parameter_solver::propagate_types(std::shared_ptr<hdl_resource_statement> &
             if (res.has_value()) {
                 auto type_def = res.value()->get_typedefs()[type_name];
                 if (type_def) {
-                    param->set_type(with_fused_unpacked_dims(type_def, ext.get_unpacked_dimensions()));
+                    param->set_type(with_use_site_dims(type_def, ext));
                 }
             }
         }
@@ -744,6 +742,7 @@ std::shared_ptr<hdl_type> resolve_type_dims(
             fm.type = resolve_type_dims(m.type, ctx);
             fresh.member.push_back(std::move(fm));
         }
+        fresh.set_packed_dimensions(resolve_dimensions(copy.get_packed_dimensions(), ctx));
         fresh.set_unpacked_dimensions(resolve_dimensions(copy.get_unpacked_dimensions(), ctx));
         return std::make_shared<HDL_struct_type>(fresh);
     }
@@ -758,6 +757,7 @@ std::shared_ptr<hdl_type> resolve_type_dims(
             fm.type = resolve_type_dims(m.type, ctx);
             fresh.members.push_back(std::move(fm));
         }
+        fresh.set_packed_dimensions(resolve_dimensions(copy.get_packed_dimensions(), ctx));
         return std::make_shared<HDL_union_type>(fresh);
     }
     if (t->is<HDL_enum_type>()) {
@@ -765,6 +765,7 @@ std::shared_ptr<hdl_type> resolve_type_dims(
         HDL_enum_type fresh;
         fresh.members = copy.members;
         fresh.base_type = resolve_type_dims(copy.base_type, ctx);
+        fresh.set_packed_dimensions(resolve_dimensions(copy.get_packed_dimensions(), ctx));
         fresh.set_unpacked_dimensions(resolve_dimensions(copy.get_unpacked_dimensions(), ctx));
         return std::make_shared<HDL_enum_type>(fresh);
     }

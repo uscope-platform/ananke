@@ -118,6 +118,27 @@ public:
     }
 
 protected:
+    // Puts the packed dimensions outside the sizes already in the result, false if a bound has no value
+    [[nodiscard]] bool prepend_packed_sizes(
+        const std::map<qualified_identifier, resolved_parameter> &context, resolved_type &result) const {
+        for (auto dim = packed_dimensions.rbegin(); dim != packed_dimensions.rend(); ++dim) {
+            auto first = dim->first_bound->evaluate(context);
+            auto second = dim->second_bound->evaluate(context);
+            if (!first.has_value() || !second.has_value() || !first->is_integer() || !second->is_integer()) return false;
+            const auto left = first->get_integer().get_value();
+            const auto right = second->get_integer().get_value();
+            result.packed_sizes.insert(result.packed_sizes.begin(),
+                static_cast<uint64_t>(left > right ? left - right : right - left) + 1);
+            result.packed_ascending.insert(result.packed_ascending.begin(), left < right);
+        }
+        return true;
+    }
+
+    [[nodiscard]] nlohmann::json with_packed_dimensions(nlohmann::json description) const {
+        if (!packed_dimensions.empty()) description["packed_dimensions"] = dimensions_to_json(packed_dimensions);
+        return description;
+    }
+
     [[nodiscard]] bool same_dimensions(const hdl_type &other) const {
         return packed_dimensions == other.packed_dimensions && unpacked_dimensions == other.unpacked_dimensions;
     }

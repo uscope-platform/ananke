@@ -26,6 +26,10 @@ CEREAL_REGISTER_POLYMORPHIC_RELATION(hdl_type, HDL_enum_type)
 parameter_deps_t HDL_enum_type::get_dependencies(){
     parameter_deps_t result;
     if (base_type) result.merge(base_type->get_dependencies());
+    for (auto &dim : packed_dimensions) {
+        if (dim.first_bound) result.merge(dim.first_bound->get_dependencies());
+        if (dim.second_bound) result.merge(dim.second_bound->get_dependencies());
+    }
     for (auto &dim : unpacked_dimensions) {
         if (dim.first_bound) result.merge(dim.first_bound->get_dependencies());
         if (dim.second_bound) result.merge(dim.second_bound->get_dependencies());
@@ -41,7 +45,7 @@ std::optional<resolved_type> HDL_enum_type::evaluate_type(
     // HDL_simple_type overlay: synthesize unambiguous bare aliases for both
     // the base eval and the dim bound evals.
     auto dim_needs_scope = false;
-    for (const auto &dim : unpacked_dimensions) {
+    for (const auto &dims : {unpacked_dimensions, packed_dimensions}) for (const auto &dim : dims) {
         for (const auto *bound : {dim.first_bound.get(), dim.second_bound.get()}) {
             if (!bound) continue;
             for (const auto &dep : bound->get_dependencies().data) {
@@ -64,6 +68,7 @@ std::optional<resolved_type> HDL_enum_type::evaluate_type(
         rt.packed_ascending.push_back(true);
         base_result = rt;
     }
+    if (!prepend_packed_sizes(eval_ctx, *base_result)) return std::nullopt;
     for (auto &dim : unpacked_dimensions) {
         if (!dim.first_bound || !dim.second_bound) return std::nullopt;
         auto f_b = dim.first_bound->evaluate(eval_ctx);

@@ -18,15 +18,14 @@
 #include "data_model/HDL/types/HDL_external_type.hpp"
 
 namespace {
-// Only simple types keep packed dimensions, and unions none at all
+// Unions have no unpacked dimensions
 std::shared_ptr<hdl_type> combine_dimensions(
     const std::shared_ptr<hdl_type> &type,
     const std::vector<dimension_t> &packed,
     const std::vector<dimension_t> &unpacked
 ) {
-    if (type->is<HDL_union_type>()) return type;
-    if (type->is<HDL_simple_type>()) return type->with_outer_dimensions(packed, unpacked);
-    return type->with_outer_dimensions({}, unpacked);
+    if (type->is<HDL_union_type>()) return type->with_outer_dimensions(packed, {});
+    return type->with_outer_dimensions(packed, unpacked);
 }
 }
 
@@ -187,7 +186,8 @@ std::shared_ptr<hdl_type> Type_engine::stop_type_declaration(
     // dimensions to the ones of the visible base. A null base (unresolvable
     // or qualified name) only has the new ones.
     std::shared_ptr<hdl_type> result;
-    if (base && (base->is<HDL_simple_type>() || base->is<HDL_struct_type>() || base->is<HDL_enum_type>())) {
+    if (base && (base->is<HDL_simple_type>() || base->is<HDL_struct_type>() || base->is<HDL_enum_type>()
+                 || base->is<HDL_union_type>())) {
         result = combine_dimensions(base, packed, unpacked);
     } else {
         HDL_simple_type t;
@@ -283,7 +283,7 @@ std::shared_ptr<hdl_type> Type_engine::finalize_type() {
     r_factory.stop();
     r_factory.clear();
     // Simple and external types are always returned as copies, callers change them
-    if (!unpacked.empty() || current_type->is<HDL_simple_type>() || current_type->is<HDL_external_type>())
+    if (!packed.empty() || !unpacked.empty() || current_type->is<HDL_simple_type>() || current_type->is<HDL_external_type>())
         return combine_dimensions(current_type, packed, unpacked);
     return current_type;
 }

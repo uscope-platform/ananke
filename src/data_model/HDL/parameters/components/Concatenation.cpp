@@ -148,6 +148,21 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
             d.fields_sizes.clear();
             return d;
         }
+        if (s.packed_sizes.size() > 1) {
+            // A packed array of structs: each component is one element of the outermost dimension
+            struct_member_resolved_type element;
+            element.packed_sizes.assign(s.packed_sizes.begin() + 1, s.packed_sizes.end());
+            element.members = s.struct_sizes;
+            d.fields_sizes.assign(s.packed_sizes.front(), element);
+            for (size_t i = 0; i < std::min<size_t>(s.packed_sizes.front(), n_components); i++) {
+                resolved_type rt;
+                rt.packed_sizes = element.packed_sizes;
+                rt.struct_sizes = element.members;
+                rt.packed_struct = true;
+                d.child_sizing[i] = rt;
+            }
+            return d;
+        }
         size_t n = std::min(s.struct_sizes.size(), n_components);
         for (size_t i = 0; i < n; i++) {
             resolved_type rt;

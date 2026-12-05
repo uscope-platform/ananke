@@ -1389,3 +1389,35 @@ endmodule
         EXPECT_EQ(param->get_value().value().get_integer().get_value(), value) << name;
     }
 }
+
+TEST(parameter_extraction, packed_array_of_structs_member) {
+    // Packed dimensions on a struct or enum type count towards its width.
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            typedef struct packed { logic [3:0] a; logic [3:0] b; } nibbles_t;
+            typedef enum logic [1:0] {E0, E1, E2} state_t;
+            typedef struct packed { nibbles_t [1:0] pair; logic [3:0] tail; } record_t;
+            typedef struct packed { state_t [2:0] states; } states_t;
+
+            localparam record_t R = '{pair: '{'{a: 1, b: 2}, '{a: 3, b: 4}}, tail: 5};
+            localparam int RECORD_BITS = $bits(record_t);
+            localparam int STATES_BITS = $bits(states_t);
+            localparam int VALUE = R;
+        endmodule
+    )";
+
+    sv_analyzer analyzer;
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    const std::vector<std::pair<std::string, int64_t>> expected = {
+        {"RECORD_BITS", 20}, {"STATES_BITS", 6}, {"VALUE", 0x12345}
+    };
+    for (const auto &[name, value] : expected) {
+        ASSERT_TRUE(defaults.contains(qualified_identifier(name))) << name;
+        EXPECT_EQ(defaults.at(qualified_identifier(name)).get_integer().get_value(), value) << name;
+    }
+}

@@ -76,6 +76,7 @@ std::optional<resolved_type> HDL_struct_type::evaluate_type(
     result.packed_sizes.push_back(global_size);
     result.packed_ascending.push_back(true);
     result.packed_struct = packed;
+    if (!prepend_packed_sizes(context, result)) return std::nullopt;
     return result;
 }
 
@@ -85,6 +86,10 @@ parameter_deps_t HDL_struct_type::get_dependencies() {
         if (m.type) {
             result.merge(m.type->get_dependencies());
         }
+    }
+    for (auto &dim : packed_dimensions) {
+        if (dim.first_bound) result.merge(dim.first_bound->get_dependencies());
+        if (dim.second_bound) result.merge(dim.second_bound->get_dependencies());
     }
     for (auto &dim : unpacked_dimensions) {
         if (dim.first_bound) result.merge(dim.first_bound->get_dependencies());

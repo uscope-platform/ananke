@@ -60,12 +60,12 @@ public:
         for (const auto &m : members) {
             m_json.push_back({{"name", m.name}, {"value", m.value ? nlohmann::json(*m.value) : nlohmann::json()}});
         }
-        return {
+        return with_packed_dimensions({
             {"kind", "enum"},
             {"base_type", base_type ? base_type->dump() : nlohmann::json()},
             {"members", m_json},
             {"unpacked_dimensions", dimensions_to_json(unpacked_dimensions)}
-        };
+        });
     }
 
     [[nodiscard]] bool is_equal(const hdl_type &other) const override {
@@ -77,16 +77,12 @@ public:
 
     friend bool operator==(const HDL_enum_type &lhs, const HDL_enum_type &rhs) {
         if (lhs.members != rhs.members) return false;
-        if (lhs.unpacked_dimensions.size() != rhs.unpacked_dimensions.size()) return false;
-        for (size_t i = 0; i < lhs.unpacked_dimensions.size(); ++i) {
-            if (!(lhs.unpacked_dimensions[i] == rhs.unpacked_dimensions[i])) return false;
-        }
-        return true;
+        return lhs.same_dimensions(rhs);
     }
 
     template<class Archive>
     void serialize(Archive & ar) {
-        ar(members, base_type, unpacked_dimensions);
+        ar(members, base_type, unpacked_dimensions, packed_dimensions);
     }
 };
 

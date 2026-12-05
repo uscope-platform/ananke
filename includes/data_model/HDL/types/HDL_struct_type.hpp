@@ -78,12 +78,12 @@ public:
         for (const auto &m : member) {
             members.push_back({{"name", m.name}, {"type", m.type ? m.type->dump() : nlohmann::json()}});
         }
-        return {
+        return with_packed_dimensions({
             {"kind", "struct"},
             {"packed", packed},
             {"members", members},
             {"unpacked_dimensions", dimensions_to_json(unpacked_dimensions)}
-        };
+        });
     }
 
     [[nodiscard]] bool is_equal(const hdl_type &other) const override {
@@ -97,10 +97,7 @@ public:
         bool ret = true;
         ret &= lhs.packed == rhs.packed;
         ret &= lhs.member == rhs.member;
-        if (lhs.unpacked_dimensions.size() != rhs.unpacked_dimensions.size()) return false;
-        for (size_t i = 0; i < lhs.unpacked_dimensions.size(); ++i) {
-            ret &= lhs.unpacked_dimensions[i] == rhs.unpacked_dimensions[i];
-        }
+        ret &= lhs.same_dimensions(rhs);
         return ret;
     }
 
@@ -116,7 +113,7 @@ public:
 
     template<class Archive>
     void serialize( Archive & ar ) {
-        ar(member, packed, unpacked_dimensions);
+        ar(member, packed, unpacked_dimensions, packed_dimensions);
     }
 };
 
