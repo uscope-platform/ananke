@@ -29,6 +29,8 @@ public:
 
    HDL_external_type() = default;
 
+    [[nodiscard]] std::shared_ptr<hdl_type> clone() const override { return std::make_shared<HDL_external_type>(*this); }
+
     parameter_deps_t get_dependencies() override;
     [[nodiscard]] bool is_scalar()const override;
     std::optional<resolved_type> evaluate_type(const std::map<qualified_identifier, resolved_parameter> &context) override;

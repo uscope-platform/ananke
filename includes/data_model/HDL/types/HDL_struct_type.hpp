@@ -63,6 +63,8 @@ public:
     bool packed = false;
     std::vector<struct_member> member;
 
+    [[nodiscard]] std::shared_ptr<hdl_type> clone() const override { return std::make_shared<HDL_struct_type>(*this); }
+
     [[nodiscard]] bool is_scalar() const override { return packed && unpacked_dimensions.empty(); }
 
     std::optional<resolved_type> evaluate_type(const std::map<qualified_identifier, resolved_parameter> &context) override;

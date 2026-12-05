@@ -440,35 +440,15 @@ void parameter_solver::remap_keyed_literals(const std::shared_ptr<Expression_bas
 
 namespace {
 // Fuse reference-site unpacked dims (e.g. the [N] in `T Arr[N]`) onto a COPY
-// of an imported typedef, mirroring the package-qualified fusion in
-// propagate_types: the shared package object must never gain instance dims.
+// of an imported typedef: the shared package object must never gain instance dims.
 // Unions carry no unpacked dims in this codebase (same as the qualified
 // path) and pass through unchanged.
 std::shared_ptr<hdl_type> with_fused_unpacked_dims(
     const std::shared_ptr<hdl_type> &def,
     const std::vector<dimension_t> &dims) {
     if (!def || dims.empty()) return def;
-    if (def->is<HDL_simple_type>()) {
-        auto fused = def->as<HDL_simple_type>();
-        auto unpacked = fused.get_unpacked_dimensions();
-        unpacked.insert(unpacked.end(), dims.begin(), dims.end());
-        fused.append_dimensions({}, unpacked);
-        return std::make_shared<HDL_simple_type>(fused);
-    }
-    if (def->is<HDL_struct_type>()) {
-        auto fused = def->as<HDL_struct_type>();
-        auto unpacked = fused.get_unpacked_dimensions();
-        unpacked.insert(unpacked.end(), dims.begin(), dims.end());
-        fused.set_unpacked_dimensions(unpacked);
-        return std::make_shared<HDL_struct_type>(fused);
-    }
-    if (def->is<HDL_enum_type>()) {
-        auto fused = def->as<HDL_enum_type>();
-        auto unpacked = fused.get_unpacked_dimensions();
-        unpacked.insert(unpacked.end(), dims.begin(), dims.end());
-        fused.set_unpacked_dimensions(unpacked);
-        return std::make_shared<HDL_enum_type>(fused);
-    }
+    if (def->is<HDL_simple_type>() || def->is<HDL_struct_type>() || def->is<HDL_enum_type>())
+        return def->with_outer_dimensions({}, dims);
     return def;
 }
 } // namespace
@@ -538,26 +518,7 @@ void parameter_solver::propagate_types(std::shared_ptr<hdl_resource_statement> &
             if (res.has_value()) {
                 auto type_def = res.value()->get_typedefs()[type_name];
                 if (type_def) {
-                    auto ext_unpacked = ext.get_unpacked_dimensions();
-                    if (!ext_unpacked.empty()) {
-                        if (type_def->is<HDL_simple_type>()) {
-                            auto fused = type_def->as<HDL_simple_type>();
-                            auto unpacked = fused.get_unpacked_dimensions();
-                            unpacked.insert(unpacked.end(), ext_unpacked.begin(), ext_unpacked.end());
-                            fused.append_dimensions({}, unpacked);
-                            param->set_type(std::make_shared<HDL_simple_type>(fused));
-                        } else if (type_def->is<HDL_struct_type>()) {
-                            auto fused = type_def->as<HDL_struct_type>();
-                            auto unpacked = fused.get_unpacked_dimensions();
-                            unpacked.insert(unpacked.end(), ext_unpacked.begin(), ext_unpacked.end());
-                            fused.set_unpacked_dimensions(unpacked);
-                            param->set_type(std::make_shared<HDL_struct_type>(fused));
-                        } else {
-                            param->set_type(type_def);
-                        }
-                    } else {
-                        param->set_type(type_def);
-                    }
+                    param->set_type(with_fused_unpacked_dims(type_def, ext.get_unpacked_dimensions()));
                 }
             }
         }

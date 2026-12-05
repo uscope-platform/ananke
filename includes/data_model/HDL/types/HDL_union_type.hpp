@@ -82,6 +82,8 @@ public:
         return result;
     }
 
+    [[nodiscard]] std::shared_ptr<hdl_type> clone() const override { return std::make_shared<HDL_union_type>(*this); }
+
     [[nodiscard]] bool is_scalar() const override { return packed; }
 
     parameter_deps_t get_dependencies() override {

@@ -1806,3 +1806,57 @@ TEST(parameter_extraction, assignment_pattern_on_size_dimension) {
         EXPECT_EQ(value, defaults.at(name));
     }
 }
+
+TEST(parameter_extraction, array_typedef_used_with_more_dimensions) {
+    // Dimensions given where a type is used go outside the ones the type already
+    // has. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            typedef int inner_t [0:2];
+            typedef inner_t outer_t [1:0];
+            typedef enum logic [1:0] {E0, E1, E2} state_t;
+            typedef struct { inner_t values [2]; int tail; } record_t;
+            typedef logic [7:0] byte_t;
+            typedef struct packed { byte_t [1:0] pair; } pair_t;
+
+            localparam outer_t A = '{'{1, 2, 3}, '{4, 5, 6}};
+            localparam inner_t B [1:0] = '{'{1, 2, 3}, '{4, 5, 6}};
+            localparam outer_t F = '{default: 9};
+            localparam state_t STATES [3] = '{E2, E1, E0};
+
+            localparam int A_10 = A[1][0];
+            localparam int A_02 = A[0][2];
+            localparam int B_10 = B[1][0];
+            localparam int B_02 = B[0][2];
+            localparam int F_12 = F[1][2];
+            localparam int FIRST_STATE = STATES[0];
+            localparam int STATE_COUNT = $size(STATES);
+            localparam int RECORD_BITS = $bits(record_t);
+            localparam int PAIR_BITS = $bits(pair_t);
+        endmodule
+    )";
+
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("A_10"), 1},
+        {qualified_identifier("A_02"), 6},
+        {qualified_identifier("B_10"), 1},
+        {qualified_identifier("B_02"), 6},
+        {qualified_identifier("F_12"), 9},
+        {qualified_identifier("FIRST_STATE"), 2},
+        {qualified_identifier("STATE_COUNT"), 3},
+        {qualified_identifier("RECORD_BITS"), 224},
+        {qualified_identifier("PAIR_BITS"), 16}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name));
+        EXPECT_EQ(value, defaults.at(name)) << name.get_name();
+    }
+}

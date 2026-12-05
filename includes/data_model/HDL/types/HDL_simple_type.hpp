@@ -38,6 +38,8 @@ public:
         return ret;
     }
 
+    [[nodiscard]] std::shared_ptr<hdl_type> clone() const override { return std::make_shared<HDL_simple_type>(*this); }
+
     void add_dimension(const dimension_t &d);
 
     [[nodiscard]] bool is_scalar()const override {return unpacked_dimensions.empty();}

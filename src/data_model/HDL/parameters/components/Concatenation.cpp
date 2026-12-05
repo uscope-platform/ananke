@@ -108,15 +108,17 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
         d.unpacked_ascending = s.unpacked_ascending;
         if (!s.packed_sizes.empty() || !s.unpacked_sizes.empty()) {
             if (!s.unpacked_sizes.empty()) {
+                // Dimensions are listed outermost first: this literal fills the
+                // first one and every component gets the remaining ones.
                 if (s.unpacked_sizes.size() > 1) {
-                    content_sizes.unpacked_sizes.insert(content_sizes.unpacked_sizes.end(), s.unpacked_sizes.begin(), s.unpacked_sizes.end() - 1);
+                    content_sizes.unpacked_sizes.insert(content_sizes.unpacked_sizes.end(), s.unpacked_sizes.begin() + 1, s.unpacked_sizes.end());
                     if (s.unpacked_ascending.size() == s.unpacked_sizes.size()) {
-                        content_sizes.unpacked_ascending.insert(content_sizes.unpacked_ascending.end(), s.unpacked_ascending.begin(), s.unpacked_ascending.end() - 1);
+                        content_sizes.unpacked_ascending.insert(content_sizes.unpacked_ascending.end(), s.unpacked_ascending.begin() + 1, s.unpacked_ascending.end());
                     }
                 }
                 content_sizes.packed_sizes = s.packed_sizes;
                 content_sizes.packed_ascending = s.packed_ascending;
-                d.container_size = static_cast<int64_t>(s.unpacked_sizes.back());
+                d.container_size = static_cast<int64_t>(s.unpacked_sizes.front());
                 d.packing = false;
             } else {
                 d.container_size = static_cast<int64_t>(packed_width(s));
@@ -385,7 +387,7 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
     } else {
         if (components.empty())return std::unexpected{missing_value};
 
-        bool reverse_order = cur.unpacked_ascending.empty() || !cur.unpacked_ascending.back();
+        bool reverse_order = cur.unpacked_ascending.empty() || !cur.unpacked_ascending.front();
 
         auto v = components[0]->evaluate(context, cur.child_sizing[0]);
         if (!v.has_value()) return std::unexpected{missing_value};

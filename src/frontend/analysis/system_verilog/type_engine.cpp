@@ -17,6 +17,19 @@
 #include "data_model/HDL/parameters/components/token/Numeric_token.hpp"
 #include "data_model/HDL/types/HDL_external_type.hpp"
 
+namespace {
+// Only simple types keep packed dimensions, and unions none at all
+std::shared_ptr<hdl_type> combine_dimensions(
+    const std::shared_ptr<hdl_type> &type,
+    const std::vector<dimension_t> &packed,
+    const std::vector<dimension_t> &unpacked
+) {
+    if (type->is<HDL_union_type>()) return type;
+    if (type->is<HDL_simple_type>()) return type->with_outer_dimensions(packed, unpacked);
+    return type->with_outer_dimensions({}, unpacked);
+}
+}
+
 void Type_engine::start_composite_type_declaration(type_kind k) {
     pending_enum_base.reset();
     composite_type_stack.push_back(k);
@@ -39,10 +52,8 @@ void Type_engine::open_composite_member() {    if (composite_type_stack.empty())
     if (composite_type_stack.back() == enum_type && current_enum().members.empty() &&
         pending_enum_base) {
         auto [packed, unpacked] = r_factory.get_dimensions();
-        if (pending_enum_base->is<HDL_simple_type>()) {
-            auto &base = pending_enum_base->as<HDL_simple_type>();
-            base.append_dimensions(packed, unpacked);
-        }
+        if (pending_enum_base->is<HDL_simple_type>())
+            pending_enum_base = pending_enum_base->with_outer_dimensions(packed, unpacked);
         // Assign unconditionally: a non-simple pending base is an external
         // (unresolvable typedef) reference, which must survive so the
         // semantic checker skips the enum instead of defaulting to int.
@@ -74,26 +85,8 @@ void Type_engine::close_composite_member(const std::string &name) {
 
     auto set_dimensions = [&](struct_member &cmember) {
         cmember.name = name;
-        if (cmember.type) {
-            if (cmember.type->is<HDL_struct_type>() || cmember.type->is<HDL_enum_type>()
-                || cmember.type->is<HDL_union_type>())
-                return;
-            auto &old = cmember.type->as<HDL_simple_type>();
-            HDL_simple_type t;
-            t.set_signed(old.get_signed());
-            t.set_implicit(old.get_implicit());
-            t.set_real(old.get_real());
-            t.set_packed_dimensions(packed);
-            t.set_unpacked_dimensions(unpacked);
-            if (packed.empty()) t.set_packed_dimensions(old.get_packed_dimensions());
-            if (unpacked.empty()) t.set_unpacked_dimensions(old.get_unpacked_dimensions());
-            cmember.type = std::make_shared<HDL_simple_type>(t);
-        } else {
-            HDL_simple_type t;
-            t.set_packed_dimensions(packed);
-            t.set_unpacked_dimensions(unpacked);
-            cmember.type = std::make_shared<HDL_simple_type>(t);
-        }
+        if (!cmember.type) cmember.type = std::make_shared<HDL_simple_type>();
+        cmember.type = combine_dimensions(cmember.type, packed, unpacked);
     };
 
     if (composite_type_stack.back() == struct_type) {
@@ -190,30 +183,12 @@ std::shared_ptr<hdl_type> Type_engine::stop_type_declaration(
     r_factory.stop();
     auto [packed, unpacked] = r_factory.get_dimensions();
     r_factory.clear();
-    // typedef-of-typedef (e.g. `typedef fmt_t [0:3] opgrp`): trailing dims
-    // fuse onto a copy of the visible base instead of orphaning its shape.
-    // A null base (unresolvable or qualified name) keeps today's behavior.
+    // A typedef of a typedef (e.g. `typedef fmt_t opgrp [0:3]`) adds its
+    // dimensions to the ones of the visible base. A null base (unresolvable
+    // or qualified name) only has the new ones.
     std::shared_ptr<hdl_type> result;
-    if (base && base->is<HDL_simple_type>()) {
-        auto fused = base->as<HDL_simple_type>();
-        fused.append_dimensions(packed, unpacked);
-        result = std::make_shared<HDL_simple_type>(fused);
-    } else if (base && base->is<HDL_struct_type>()) {
-        auto fused = base->as<HDL_struct_type>();
-        auto trailing = fused.get_unpacked_dimensions();
-        trailing.insert(trailing.end(), unpacked.begin(), unpacked.end());
-        fused.set_unpacked_dimensions(trailing);
-        result = std::make_shared<HDL_struct_type>(fused);
-    } else if (base && base->is<HDL_enum_type>()) {
-        // Enum-base typedef chain (e.g. unit_type_t [0:4] fmt_unit_types):
-        // clone the enum and keep its kind, appending the trailing unpacked
-        // dims — otherwise the chain silently degrades to a plain simple
-        // type and element types (and their members) are lost downstream.
-        auto fused = base->as<HDL_enum_type>();
-        auto trailing = fused.get_unpacked_dimensions();
-        trailing.insert(trailing.end(), unpacked.begin(), unpacked.end());
-        fused.set_unpacked_dimensions(trailing);
-        result = std::make_shared<HDL_enum_type>(fused);
+    if (base && (base->is<HDL_simple_type>() || base->is<HDL_struct_type>() || base->is<HDL_enum_type>())) {
+        result = combine_dimensions(base, packed, unpacked);
     } else {
         HDL_simple_type t;
         t.set_packed_dimensions(packed);
@@ -304,43 +279,13 @@ void Type_engine::set_base_type(const std::shared_ptr<hdl_type>  &t) {
 
 std::shared_ptr<hdl_type> Type_engine::finalize_type() {
     if (!current_type) return nullptr;
-    if (current_type->is<HDL_simple_type>()) {
-        auto result = current_type->as<HDL_simple_type>();
-        auto [packed, unpacked] = r_factory.get_dimensions();
-        result.append_dimensions(packed, unpacked);
-        r_factory.stop();
-        r_factory.clear();
-        return std::make_shared<HDL_simple_type>(result);
-    }
-    if (current_type->is<HDL_external_type>()) {
-        auto &result = current_type->as<HDL_external_type>();
-        auto [packed, unpacked] = r_factory.get_dimensions();
-        result.set_unpacked_dimensions(unpacked);
-        r_factory.stop();
-        r_factory.clear();
-        return std::make_shared<HDL_external_type>(result);
-    }
-    if (current_type->is<HDL_struct_type>() || current_type->is<HDL_union_type>()) {
-        auto [packed, unpacked] = r_factory.get_dimensions();
-        if (!unpacked.empty()) {
-            if (current_type->is<HDL_struct_type>()) {
-                auto result = current_type->as<HDL_struct_type>();
-                auto existing = result.get_unpacked_dimensions();
-                existing.insert(existing.end(), unpacked.begin(), unpacked.end());
-                result.set_unpacked_dimensions(existing);
-                r_factory.stop();
-                r_factory.clear();
-                return std::make_shared<HDL_struct_type>(result);
-            }
-        }
-        r_factory.stop();
-        r_factory.clear();
-        return current_type;
-    }
+    auto [packed, unpacked] = r_factory.get_dimensions();
     r_factory.stop();
     r_factory.clear();
+    // Simple and external types are always returned as copies, callers change them
+    if (!unpacked.empty() || current_type->is<HDL_simple_type>() || current_type->is<HDL_external_type>())
+        return combine_dimensions(current_type, packed, unpacked);
     return current_type;
-
 }
 
 std::shared_ptr<hdl_type> Type_engine::finalize_dimensions() {

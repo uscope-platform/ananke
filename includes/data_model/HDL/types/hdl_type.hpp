@@ -18,6 +18,7 @@
 #define ANANKE_HDL_TYPE_BASE_HPP
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -92,6 +93,23 @@ public:
     [[nodiscard]] const std::vector<dimension_t> &get_unpacked_dimensions() const { return unpacked_dimensions; }
     void set_packed_dimensions(const std::vector<dimension_t> &d) { packed_dimensions = d; }
     void set_unpacked_dimensions(const std::vector<dimension_t> &d) { unpacked_dimensions = d; }
+
+    [[nodiscard]] virtual std::shared_ptr<hdl_type> clone() const = 0;
+
+    // Combines a type with the dimensions it is used with, e.g. `inner_t x [2]`:
+    // the new dimensions go outside the ones the type already has
+    void add_outer_dimensions(const std::vector<dimension_t> &packed, const std::vector<dimension_t> &unpacked) {
+        packed_dimensions.insert(packed_dimensions.begin(), packed.begin(), packed.end());
+        unpacked_dimensions.insert(unpacked_dimensions.begin(), unpacked.begin(), unpacked.end());
+    }
+
+    // Same, on a copy: types are shared between all their uses
+    [[nodiscard]] std::shared_ptr<hdl_type> with_outer_dimensions(
+        const std::vector<dimension_t> &packed, const std::vector<dimension_t> &unpacked) const {
+        auto result = clone();
+        result->add_outer_dimensions(packed, unpacked);
+        return result;
+    }
 
     // Adds dimensions inside the ones the type already has
     void append_dimensions(const std::vector<dimension_t> &packed, const std::vector<dimension_t> &unpacked) {

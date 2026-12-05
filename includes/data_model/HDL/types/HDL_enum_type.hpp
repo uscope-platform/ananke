@@ -47,6 +47,8 @@ public:
     [[nodiscard]] std::optional<resolved_type> evaluate_type(
         const std::map<qualified_identifier, resolved_parameter> &context) override;
 
+    [[nodiscard]] std::shared_ptr<hdl_type> clone() const override { return std::make_shared<HDL_enum_type>(*this); }
+
     [[nodiscard]] bool is_scalar() const override { return unpacked_dimensions.empty(); }
 
     parameter_deps_t get_dependencies() override;

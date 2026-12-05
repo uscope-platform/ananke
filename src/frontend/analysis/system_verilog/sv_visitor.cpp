@@ -687,7 +687,7 @@ std::shared_ptr<Expression_base> sv_visitor::build_data_type_expression(sv2017::
             d.second_bound = exprs.size() > 1 ? sv_parsing_helpers::make_value(exprs[1]->getText()) : d.first_bound;
             packed_dims.push_back(d);
         }
-        if (!packed_dims.empty()) simple.append_dimensions(packed_dims, {});
+        if (!packed_dims.empty()) simple.add_outer_dimensions(packed_dims, {});
         base = std::make_shared<HDL_simple_type>(simple);
     }
     id_token->set_expression_type(base);

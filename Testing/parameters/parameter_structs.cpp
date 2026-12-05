@@ -1338,3 +1338,54 @@ endmodule
     // H = {(4-1), 0} = {3, 0} = 12: user calls behave like replications.
     EXPECT_EQ(inst->find_parameter("H")->get_numeric_value().value().get_value(), 12);
 }
+
+TEST(parameter_extraction, imported_array_typedef_used_with_more_dimensions) {
+    // A package typedef that is already an array, used with further dimensions
+    // through a qualified name and through an import.
+    auto pkg_pattern = R"(
+package arr_pkg;
+    typedef int row_t [0:2];
+endpackage
+)";
+    auto mod_pattern = R"(
+module test_mod
+    import arr_pkg::*;
+#(
+    parameter arr_pkg::row_t QUALIFIED [1:0] = '{'{1, 2, 3}, '{4, 5, 6}},
+    parameter row_t IMPORTED [1:0] = '{'{1, 2, 3}, '{4, 5, 6}},
+    parameter int Q_SIZE = $size(QUALIFIED),
+    parameter int Q_INNER = $size(QUALIFIED, 2),
+    parameter int Q_10 = QUALIFIED[1][0],
+    parameter int Q_02 = QUALIFIED[0][2],
+    parameter int I_SIZE = $size(IMPORTED),
+    parameter int I_10 = IMPORTED[1][0],
+    parameter int I_02 = IMPORTED[0][2]
+)();
+endmodule
+module top();
+    test_mod u0();
+endmodule
+)";
+
+    sv_analyzer analyzer;
+    auto pkg_file = analyzer.analyze("/pkg.sv", pkg_pattern).value();
+    auto mod_file = analyzer.analyze("/mod.sv", mod_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/pkg.sv", "hash_pkg", pkg_file});
+    d_store->store_file({"/mod.sv", "hash_mod", mod_file});
+
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
+    ASSERT_EQ(ast->get_dependencies().size(), 1);
+    const std::vector<std::pair<std::string, int64_t>> expected = {
+        {"Q_SIZE", 2}, {"Q_INNER", 3}, {"Q_10", 1}, {"Q_02", 6},
+        {"I_SIZE", 2}, {"I_10", 1}, {"I_02", 6}
+    };
+    for (const auto &[name, value] : expected) {
+        auto param = ast->get_dependencies()[0]->find_parameter(name);
+        ASSERT_NE(param, nullptr) << name;
+        ASSERT_TRUE(param->get_value().has_value()) << name;
+        EXPECT_EQ(param->get_value().value().get_integer().get_value(), value) << name;
+    }
+}

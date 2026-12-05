@@ -71,7 +71,7 @@ std::optional<resolved_type> HDL_struct_type::evaluate_type(
         result.unpacked_sizes.push_back(diff.get_value());
         result.unpacked_ascending.push_back(f_b.value().get_integer() < s_b.value().get_integer());
         result.unpacked_left.push_back(f_b.value().get_integer().get_value());
-        result.unpacked_right.push_back(f_b.value().get_integer().get_value());
+        result.unpacked_right.push_back(s_b.value().get_integer().get_value());
     }
     result.packed_sizes.push_back(global_size);
     result.packed_ascending.push_back(true);
