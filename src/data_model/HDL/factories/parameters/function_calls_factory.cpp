@@ -17,6 +17,7 @@
 
 void function_calls_factory::start_function(const std::string &name) {
     new_call = HDL_function_call();
+    pending_name.clear();
     new_call.set_name(name);
     auto kind = (language == hdl_language::system_verilog)
         ? HDL_builtin_function::from_sv(name)
@@ -46,7 +47,8 @@ void function_calls_factory::consume(const std::shared_ptr<Expression_base> &arg
     if (is_builtin)
         new_builtin->add_argument(arg);
     else
-        new_call.add_argument(arg);
+        new_call.add_argument(arg, pending_name);
+    pending_name.clear();
 }
 
 bool function_calls_factory::active() const {

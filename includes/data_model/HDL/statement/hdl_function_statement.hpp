@@ -58,6 +58,17 @@ public:
         const auto it = argument_types.find(s);
         return it == argument_types.end() ? nullptr : it->second;
     }
+    void set_argument_default(const std::string &s, const std::shared_ptr<Expression_base> &value) {
+        argument_defaults[s] = value;
+    }
+    // Null when the argument has no default value.
+    [[nodiscard]] std::shared_ptr<Expression_base> get_argument_default(const std::string &s) const {
+        const auto it = argument_defaults.find(s);
+        return it == argument_defaults.end() ? nullptr : it->second;
+    }
+    [[nodiscard]] const std::map<std::string, std::shared_ptr<Expression_base>>& get_argument_defaults() const {
+        return argument_defaults;
+    }
     bool is_scalar() const;
     std::vector<std::string> get_arguments_names()const{return  argument_names;}
 
@@ -79,7 +90,7 @@ public:
 
     template<class Archive>
     void serialize( Archive & ar ) {
-        ar(name, argument_names, argument_types, return_type, body, local_variables, language);
+        ar(name, argument_names, argument_types, argument_defaults, return_type, body, local_variables, language);
     }
 
     friend void PrintTo(const hdl_function_statement& s, std::ostream* os);
@@ -89,6 +100,7 @@ private:
     hdl_language language = hdl_language::unknown;
     std::vector<std::string> argument_names;
     std::map<std::string, std::shared_ptr<hdl_type>> argument_types;
+    std::map<std::string, std::shared_ptr<Expression_base>> argument_defaults;
     std::shared_ptr<hdl_type> return_type;
     std::shared_ptr<Expression_base> return_unpacked_range_left;
     std::shared_ptr<Expression_base> return_unpacked_range_right;

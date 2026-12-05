@@ -278,6 +278,11 @@ public:
 
     void enterTf_port_item(sv2017::Tf_port_itemContext *ctx) override;
     void exitTf_port_item(sv2017::Tf_port_itemContext *ctx) override;
+    void enterTf_port_declaration(sv2017::Tf_port_declarationContext *ctx) override;
+    void exitTf_port_declaration(sv2017::Tf_port_declarationContext *ctx) override;
+    void enterList_of_tf_variable_identifiers_item(sv2017::List_of_tf_variable_identifiers_itemContext *ctx) override;
+    void exitList_of_tf_variable_identifiers_item(sv2017::List_of_tf_variable_identifiers_itemContext *ctx) override;
+    void enterList_of_arguments_named_item(sv2017::List_of_arguments_named_itemContext *ctx) override;
     void enterFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) override;
     void exitFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) override;
     void exitTf_port_list(sv2017::Tf_port_listContext *ctx) override;
@@ -322,6 +327,9 @@ private:
     // type-casts from `pkg::PARAM'(x)` size-casts, which share the `::` shape.
     bool is_package_typedef(const std::string &prefix, const std::string &name);
     void process_operation(Expression_v2::expression_operator op);
+    // Starts collecting a function argument type. False when it is not one that can be converted to.
+    bool start_argument_type(sv2017::Data_type_or_implicitContext *dti);
+    std::shared_ptr<hdl_type> finish_argument_type(sv2017::Data_type_or_implicitContext *dti);
     std::shared_ptr<hdl_type> setup_data_type(sv2017::Data_type_or_implicitContext *dtoi);
     std::shared_ptr<hdl_type> setup_data_type(sv2017::Data_typeContext *dt);
     std::shared_ptr<hdl_type> resolve_data_type(sv2017::Data_typeContext *dt);
@@ -346,6 +354,8 @@ private:
     // Assignment value seen when a function-local declaration started; used to
     // tell a real initializer apart from a stale value at declaration end.
     std::shared_ptr<Expression_base> pending_function_local_init;
+    // Types of the arguments declared by the current tf_port_declaration
+    std::optional<std::shared_ptr<hdl_type>> pending_argument_type;
     // Depth of open task/constructor bodies (see above); function bodies are
     // covered by f_factory instead.
     int in_method_body = 0;

@@ -61,6 +61,21 @@ void HDL_functions_factory::add_argument(const std::string &a, std::optional<std
     f.add_argument(a, type.value_or(previous.empty() ? nullptr : f.get_argument_type(previous.back())));
 }
 
+void HDL_functions_factory::start_default_value() {
+    phase_before_default = phase;
+    value_before_default = assignment_value;
+    assignment_value = nullptr;
+    phase = body;
+}
+
+std::shared_ptr<Expression_base> HDL_functions_factory::take_default_value() {
+    auto value = assignment_value;
+    assignment_value = value_before_default;
+    value_before_default = nullptr;
+    phase = phase_before_default;
+    return value;
+}
+
 void HDL_functions_factory::set_operation(Expression_v2::expression_operator op) {
     if (phase == body) {
         // Selections build in a pushed expression context (see
@@ -334,6 +349,10 @@ void HDL_functions_factory::stop_function_call() {
         expr_factory_.pop_level();
         sink_value(call);
     }
+}
+
+void HDL_functions_factory::set_call_argument_name(const std::string &name) {
+    if (auto *call = top_as<function_calls_factory>()) call->set_next_argument_name(name);
 }
 
 void HDL_functions_factory::start_call_argument() {

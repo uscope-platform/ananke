@@ -56,6 +56,14 @@ public:
     // The type is empty when the argument declares neither a type nor a
     // direction, in which case it shares the previous argument's type.
     void add_argument(const std::string &a, std::optional<std::shared_ptr<hdl_type>> type = nullptr);
+    // Argument defaults are expressions outside the body: they are built like
+    // body expressions and taken back with take_default_value.
+    void start_default_value();
+    // Null when no value was completed since start_default_value.
+    std::shared_ptr<Expression_base> take_default_value();
+    void set_argument_default(const std::string &a, const std::shared_ptr<Expression_base> &v) {
+        f.set_argument_default(a, v);
+    }
     void add_local_variable(const std::shared_ptr<HDL_parameter> &p) { f.add_local_variable(p); }
     void add_component(const std::shared_ptr<Expression_base> &c);
     void add_value(const std::shared_ptr<Expression_base> &v);
@@ -108,6 +116,7 @@ public:
     // one value delivered to the call.
     void start_call_argument();
     void stop_call_argument();
+    void set_call_argument_name(const std::string &name);
     void set_function_package_prefix(const std::string &p);
     void set_language(hdl_language l) { language = l; }
     void add_call_argument(const std::shared_ptr<Expression_base> &ec);
@@ -176,7 +185,8 @@ private:
     enum{
         arguments,
         body
-    }phase;
+    }phase, phase_before_default = arguments;
+    std::shared_ptr<Expression_base> value_before_default;
     std::shared_ptr<Expression_base> assignment_value;
     qualified_identifier current_assigned_variable;
     std::shared_ptr<Expression_base> current_lhs_index;

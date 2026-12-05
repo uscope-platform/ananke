@@ -4232,6 +4232,65 @@ TEST(parameter_extraction, constant_function_old_style_arguments) {
     });
 }
 
+TEST(parameter_extraction, constant_function_argument_matching) {
+    // Mixed and nested named arguments, defaults depending on the surrounding
+    // scope, and functions without a port list.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam BASE = 4;
+
+            function automatic int twice(input int v = BASE);
+                twice = v * 2;
+            endfunction
+
+            function automatic int join3(input int a = 1, input int b = 2, input int c = twice());
+                join3 = a * 10000 + b * 100 + c;
+            endfunction
+
+            function automatic int inner_call(input int x);
+                inner_call = join3(.c(x), .a(twice(.v(x))));
+            endfunction
+
+            function automatic int old_list;
+                input int a, b;
+                input [3:0] c;
+                old_list = a * 10000 + b * 100 + c;
+            endfunction
+
+            function int no_ports;
+                no_ports = BASE + 1;
+            endfunction
+
+            localparam int DEFAULTS = join3();
+
+            localparam int MIXED = join3(7, .c(9));
+
+            localparam int EMPTY_NAMED = join3(.a(), .b(3), .c(4));
+
+            localparam int NESTED = join3(twice(), join3(0, 0, 1), twice(.v(3)));
+
+            localparam int INNER = inner_call(3);
+
+            localparam int OLD_LIST = old_list(1, 2, 19);
+
+            localparam int NO_PORTS = no_ports();
+
+            localparam int SELF = twice(1);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("DEFAULTS"), 10208},
+        {qualified_identifier("MIXED"), 70209},
+        {qualified_identifier("EMPTY_NAMED"), 10304},
+        {qualified_identifier("NESTED"), 80106},
+        {qualified_identifier("INNER"), 60203},
+        {qualified_identifier("OLD_LIST"), 10203},
+        {qualified_identifier("NO_PORTS"), 5},
+        {qualified_identifier("SELF"), 2}
+    });
+}
+
 TEST(parameter_extraction, constant_function_struct_argument) {
     // An integer passed to a packed struct argument is readable through its members.
     auto test_pattern = R"(

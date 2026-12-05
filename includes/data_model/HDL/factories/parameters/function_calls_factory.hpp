@@ -30,12 +30,15 @@ public:
     // shadowed by VHDL builtins; any other value keeps the legacy union.
     void set_language(hdl_language l) { language = l; }
 
+    // The next consumed value is passed by this name
+    void set_next_argument_name(const std::string &name) { pending_name = name; }
     void consume(const std::shared_ptr<Expression_base> &arg) override;
     bool active() const override;
     std::shared_ptr<Expression_base> result() override;
 
 private:
     HDL_function_call new_call;
+    std::string pending_name;
     std::shared_ptr<HDL_builtin_function> new_builtin;
     bool is_builtin = false;
     hdl_language language = hdl_language::unknown;

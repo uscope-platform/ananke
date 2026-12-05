@@ -32,7 +32,8 @@ public:
     }
     void set_name(const std::string &n){function_name = n;}
     std::string get_name(){return function_name;}
-    void add_argument(const std::shared_ptr<Expression_base> &p);
+    // The name is the one of a `.name(value)` argument, empty for a value passed by position.
+    void add_argument(const std::shared_ptr<Expression_base> &p, const std::string &name = "");
     std::vector<std::shared_ptr<Expression_base>> get_arguments() const { return arguments; }
     void add_package_prefix(const std::string &p){package_prefix = p;}
     std::string get_package_prefix() const {return package_prefix;}
@@ -66,7 +67,7 @@ public:
         // owning resource/file and are re-linked by propagate_functions
         // before solving (stale disk caches self-invalidate via the schema
         // hash, so no unlinked call can be loaded as linked).
-        ar(function_name, arguments, package_prefix);
+        ar(function_name, arguments, argument_names, package_prefix);
     }
 
 private:
@@ -133,6 +134,12 @@ private:
     std::string function_name;
     std::string package_prefix;
     std::vector<std::shared_ptr<Expression_base>> arguments;
+    // Parallel to arguments
+    std::vector<std::string> argument_names;
+
+    // The expression for each argument of the linked definition: the value passed,
+    // else the default, else null.
+    std::vector<std::shared_ptr<Expression_base>> match_arguments() const;
 
     // Link to the shared definition. Set once (idempotently) by
     // propagate_function; never cloned, never written through — the const

@@ -397,33 +397,44 @@ void sv_visitor::exitName_of_instance(sv2017::Name_of_instanceContext *ctx) {
     }
 }
 
-void sv_visitor::enterTf_port_item(sv2017::Tf_port_itemContext *ctx) {
-    // Without an identifier the lone name parses as the data type.
-    auto *dti = ctx->data_type_or_implicit();
-    if (!f_factory.is_active() || !ctx->identifier() || !dti) return;
+bool sv_visitor::start_argument_type(sv2017::Data_type_or_implicitContext *dti) {
     // Only types whose width is fully known are recorded, as the actuals are
     // truncated to it: not an unknown type name (it would look like a single
     // bit), nor dimensions added on top of a type name.
     if (auto *dt = dti->data_type()) {
         auto *path = dt->package_or_class_scoped_path();
         const bool known_name = path && dt->variable_dimension().empty() && type_engine.has_type(path->getText());
-        if (!dt->data_type_primitive() && !known_name) return;
+        if (!dt->data_type_primitive() && !known_name) return false;
     }
     in_function_argument_decl = true;
     setup_data_type(dti);
     type_engine.start_range();
+    return true;
+}
+
+std::shared_ptr<hdl_type> sv_visitor::finish_argument_type(sv2017::Data_type_or_implicitContext *dti) {
+    in_function_argument_decl = false;
+    auto declared = type_engine.finalize_type();
+    auto *implicit = dti->implicit_data_type();
+    if (implicit && implicit->signing() && declared && declared->is<HDL_simple_type>())
+        declared->as<HDL_simple_type>().set_signed(implicit->signing()->getText() == "signed");
+    return declared;
+}
+
+void sv_visitor::enterTf_port_item(sv2017::Tf_port_itemContext *ctx) {
+    if (!f_factory.is_active()) return;
+    if (ctx->ASSIGN()) f_factory.start_default_value();
+    // Without an identifier the lone name parses as the data type.
+    auto *dti = ctx->data_type_or_implicit();
+    if (!ctx->identifier() || !dti) return;
+    start_argument_type(dti);
 }
 
 void sv_visitor::exitTf_port_item(sv2017::Tf_port_itemContext *ctx) {
     auto *dti = ctx->data_type_or_implicit();
     std::optional<std::shared_ptr<hdl_type>> type;
     if (in_function_argument_decl) {
-        in_function_argument_decl = false;
-        auto declared = type_engine.finalize_type();
-        auto *implicit = dti->implicit_data_type();
-        if (implicit && implicit->signing() && declared && declared->is<HDL_simple_type>())
-            declared->as<HDL_simple_type>().set_signed(implicit->signing()->getText() == "signed");
-        type = declared;
+        type = finish_argument_type(dti);
     } else if (ctx->identifier() && dti) {
         type = nullptr; // the type is not one that can be converted to
     } else if (ctx->tf_port_direction()) {
@@ -434,6 +445,53 @@ void sv_visitor::exitTf_port_item(sv2017::Tf_port_itemContext *ctx) {
     } else if (dti) {
         f_factory.add_argument(dti->getText(), type);
     }
+    if (f_factory.is_active() && ctx->ASSIGN()) {
+        auto value = f_factory.take_default_value();
+        if (value && ctx->identifier()) f_factory.set_argument_default(ctx->identifier()->getText(), value);
+    }
+}
+
+// Arguments declared in the function body: `input int a, b;`
+void sv_visitor::enterTf_port_declaration(sv2017::Tf_port_declarationContext *ctx) {
+    pending_argument_type.reset();
+    if (!f_factory.is_active()) return;
+    auto *dti = ctx->data_type_or_implicit();
+    if (!dti) pending_argument_type = Type_engine::create_primitive_type("logic");
+    else if (!start_argument_type(dti)) pending_argument_type = nullptr;
+}
+
+void sv_visitor::exitTf_port_declaration(sv2017::Tf_port_declarationContext *ctx) {
+    pending_argument_type.reset();
+    in_function_argument_decl = false;
+}
+
+void sv_visitor::enterList_of_tf_variable_identifiers_item(sv2017::List_of_tf_variable_identifiers_itemContext *ctx) {
+    if (!f_factory.is_active() || !dynamic_cast<sv2017::Tf_port_declarationContext *>(ctx->parent->parent)) return;
+    // The declared type is complete once the first name is reached
+    if (in_function_argument_decl) {
+        auto *declaration = static_cast<sv2017::Tf_port_declarationContext *>(ctx->parent->parent);
+        pending_argument_type = finish_argument_type(declaration->data_type_or_implicit());
+    }
+    if (ctx->ASSIGN()) f_factory.start_default_value();
+}
+
+void sv_visitor::exitList_of_tf_variable_identifiers_item(sv2017::List_of_tf_variable_identifiers_itemContext *ctx) {
+    if (!f_factory.is_active() || !dynamic_cast<sv2017::Tf_port_declarationContext *>(ctx->parent->parent)) return;
+    std::shared_ptr<Expression_base> value;
+    if (ctx->ASSIGN()) value = f_factory.take_default_value();
+    if (!ctx->identifier()) return;
+    const auto name = ctx->identifier()->getText();
+    // Unpacked arguments are not converted to
+    f_factory.add_argument(name, ctx->variable_dimension().empty() && pending_argument_type
+                                     ? *pending_argument_type : nullptr);
+    if (value) f_factory.set_argument_default(name, value);
+}
+
+void sv_visitor::enterList_of_arguments_named_item(sv2017::List_of_arguments_named_itemContext *ctx) {
+    if (!ctx->identifier()) return;
+    const auto name = ctx->identifier()->getText();
+    params_factory.set_call_argument_name(name);
+    f_factory.set_call_argument_name(name);
 }
 
 void sv_visitor::exitTf_port_list(sv2017::Tf_port_listContext *ctx) {
@@ -3135,6 +3193,8 @@ void sv_visitor::enterUntyped_function_declaration(sv2017::Untyped_function_decl
     }
     auto name = common->identifier()[0]->getText();
     f_factory.set_name(name);
+    // Without a port list the body starts right away, arguments included
+    if (!common->LPAREN()) f_factory.start_body();
 }
 
 void sv_visitor::enterFunction_data_type_or_implicit(sv2017::Function_data_type_or_implicitContext *ctx) {

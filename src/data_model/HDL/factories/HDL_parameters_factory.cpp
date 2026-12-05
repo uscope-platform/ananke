@@ -515,6 +515,10 @@ void HDL_parameters_factory::stop_function_call() {
     }
 }
 
+void HDL_parameters_factory::set_call_argument_name(const std::string &name) {
+    if (auto *call = top_as<function_calls_factory>()) call->set_next_argument_name(name);
+}
+
 void HDL_parameters_factory::start_call_argument() {
     auto frame = std::make_unique<call_argument_frame>(expr_factory);
     consumer_stack.push(std::move(frame));

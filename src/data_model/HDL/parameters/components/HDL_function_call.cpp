@@ -511,8 +511,25 @@ int64_t HDL_function_call::declared_member_width(
 CEREAL_REGISTER_TYPE(HDL_function_call)
 CEREAL_REGISTER_POLYMORPHIC_RELATION(Expression_base, HDL_function_call)
 
-void HDL_function_call::add_argument(const std::shared_ptr<Expression_base> &p) {
+void HDL_function_call::add_argument(const std::shared_ptr<Expression_base> &p, const std::string &name) {
     arguments.push_back(p);
+    argument_names.push_back(name);
+}
+
+std::vector<std::shared_ptr<Expression_base>> HDL_function_call::match_arguments() const {
+    if (!linked_) return {};
+    const auto arg_names = linked_->get_arguments_names();
+    std::vector<std::shared_ptr<Expression_base>> matched(arg_names.size());
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        size_t index = i;
+        if (!argument_names[i].empty())
+            index = std::ranges::find(arg_names, argument_names[i]) - arg_names.begin();
+        if (index < matched.size()) matched[index] = arguments[i];
+    }
+    for (size_t i = 0; i < matched.size(); ++i) {
+        if (!matched[i]) matched[i] = linked_->get_argument_default(arg_names[i]);
+    }
+    return matched;
 }
 
 parameter_deps_t HDL_function_call::get_dependencies() const {
@@ -565,6 +582,9 @@ void HDL_function_call::propagate_function(const hdl_function_def_ptr &def) {
             for (const auto &stmt : linked_->get_body()) {
                 if (stmt) stmt->propagate_function(def);
             }
+            for (const auto &[argument, value] : linked_->get_argument_defaults()) {
+                if (value) value->propagate_function(def);
+            }
         }
         return;
     }
@@ -576,6 +596,9 @@ void HDL_function_call::propagate_function(const hdl_function_def_ptr &def) {
         // functions still terminate.
         for (const auto &stmt : linked_->get_body()) {
             if (stmt) stmt->propagate_function(def);
+        }
+        for (const auto &[argument, value] : linked_->get_argument_defaults()) {
+            if (value) value->propagate_function(def);
         }
     }
 }
@@ -725,6 +748,8 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
 
     const auto arg_names = linked_->get_arguments_names();
 
+    const auto matched = match_arguments();
+
     // 1. Each actual is evaluated once in the caller context (the old
     // substitution re-evaluated a formal at every use). The call's own
     // expected type is threaded so actuals size exactly as the grafted
@@ -732,8 +757,8 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     std::vector<std::optional<resolved_parameter>> actual_vals;
     actual_vals.reserve(arg_names.size());
     for (size_t i = 0; i < arg_names.size(); ++i) {
-        if (i < arguments.size() && arguments[i]) {
-            auto v = arguments[i]->evaluate(context, expected_type);
+        if (matched[i]) {
+            auto v = matched[i]->evaluate(context, expected_type);
             if (v.has_value() && v.value().is_integer()) {
                 // Width lift: the old substitution grafted the actual NODE,
                 // so body truncation saw the node's resolved width (unsized
@@ -742,7 +767,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
                 // parse-minimal size (e.g. 5+7 truncated to 3 bits = 4).
                 // Widen-only: explicit small sizes are preserved.
                 auto iv = v.value().get_integer();
-                if (auto t = arguments[i]->resolve_expression_type(context, expected_type);
+                if (auto t = matched[i]->resolve_expression_type(context, expected_type);
                     t && !t->is_real && !t->packed_sizes.empty()) {
                     const auto w = packed_width(*t);
                     if (w > iv.get_size()) {
@@ -755,7 +780,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
             else if (v.has_value()) actual_vals.emplace_back(v.value());
             else actual_vals.emplace_back(std::nullopt);
         } else {
-            // Fewer actuals than formals: leave the formal unbound, exactly
+            // No actual and no default: leave the formal unbound, exactly
             // like the old substitution (which simply skipped it), so reads
             // miss in the context and the assignment is skipped.
             actual_vals.emplace_back(std::nullopt);
@@ -782,8 +807,8 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     for (size_t i = 0; i < arg_names.size(); ++i) {
         if (!actual_vals[i].has_value()) continue;
         call_ctx[qualified_identifier(arg_names[i])] = actual_vals[i].value();
-        if (i < arguments.size() && arguments[i] && arguments[i]->is<Identifier_token>()) {
-            const auto &actual_id = arguments[i]->as<Identifier_token>().get_value();
+        if (matched[i] && matched[i]->is<Identifier_token>()) {
+            const auto &actual_id = matched[i]->as<Identifier_token>().get_value();
             std::vector<std::string> actual_path = actual_id.get_instance();
             actual_path.push_back(actual_id.get_name());
             for (const auto &[key, val] : context) {
@@ -974,7 +999,8 @@ std::string HDL_function_call::print() const {
     if (!package_prefix.empty()) result<< package_prefix << "::";
     result << function_name << "(";
     for(int i = 0; i< arguments.size(); i++) {
-        result << arguments[i]->print();
+        if (!argument_names[i].empty()) result << "." << argument_names[i] << "(" << arguments[i]->print() << ")";
+        else result << arguments[i]->print();
         if( arguments.size()>1 && i<arguments.size()-1) result << ", ";
     }
     result << ")";
@@ -994,6 +1020,7 @@ bool HDL_function_call::isEqual(const Expression_base &other) const {
     for (int i = 0; i< arguments.size(); i++) {
         is_equal &= *arguments[i] == *rhs.arguments[i];
     }
+    is_equal &= argument_names == rhs.argument_names;
     // Deliberately link-insensitive: equality is structural on the call, so
     // it is stable across propagation (the old body compare flipped from
     // false to true as bodies filled in).

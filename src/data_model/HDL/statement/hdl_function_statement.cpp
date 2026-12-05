@@ -48,6 +48,9 @@ parameter_deps_t hdl_function_statement::get_dependencies() const {
     for (const auto &[argument, type] : argument_types) {
         if (type->is<HDL_simple_type>()) deps.merge(type->get_dependencies());
     }
+    for (const auto &[argument, value] : argument_defaults) {
+        if (value) deps.merge(value->get_dependencies());
+    }
     return deps;
 }
 
@@ -59,6 +62,8 @@ bool hdl_function_statement::equals(const hdl_statement_base& other) const {
     for (const auto &argument : argument_names) {
         const auto type = get_argument_type(argument), other_type = rhs.get_argument_type(argument);
         retval &= type && other_type ? type->is_equal(*other_type) : type == other_type;
+        const auto value = get_argument_default(argument), other_value = rhs.get_argument_default(argument);
+        retval &= value && other_value ? *value == *other_value : value == other_value;
     }
     if (return_type && rhs.return_type) {
         retval &= return_type->is_equal(*rhs.return_type);
