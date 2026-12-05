@@ -45,7 +45,7 @@ void parameter_solver::reset_packages() {
 #include "data_model/HDL/types/hdl_type.hpp"
 #include "data_model/HDL/types/HDL_external_type.hpp"
 #include "data_model/HDL/types/HDL_enum_type.hpp"
-#include "data_model/mdarray.hpp"
+#include "data_model/array_value.hpp"
 #include "data_model/HDL/statement/hdl_statements.hpp"
 #include "frontend/analysis/system_verilog/type_engine.hpp"
 
@@ -1596,7 +1596,7 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::extract_str
         auto &st = type->as<HDL_struct_type>();
         auto type_info = st.evaluate_type(ctx);
         if (!type_info) return fields;
-        auto elems = res.get_int_array().get_1d_slice({0, 0});
+        auto elems = res.get_int_array().first_row();
         if (elems.empty()) return fields;
         auto make_hdl = [](const wide_integer &v) {
             hdl_integer h;
@@ -1634,9 +1634,7 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::extract_str
             if (!id.get_package_prefix().empty()) {
                 kid.set_package_prefix(id.get_package_prefix());
             }
-            mdarray<hdl_integer> field_arr;
-            field_arr.set_1d_slice({0, 0}, field_elems);
-            fields[kid] = resolved_parameter(field_arr);
+            fields[kid] = resolved_parameter(array_value<hdl_integer>::from_list(field_elems));
         }
         return fields;
     }
@@ -1692,26 +1690,23 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::extract_str
                     }
                     // Array member: one entry per element. Element 0 sits at
                     // the member's high bits (mirror of packing consumption).
-                    // Storage left-padded so indexed reads hit data[0][0][i].
                     const auto &usizes = type_info->struct_sizes[i].unpacked_sizes;
                     const size_t rank = usizes.size();
-                    if (rank == 0 || rank > 3) {
+                    if (rank == 0) {
                         offset += reps * w;
                         continue;
                     }
-                    std::vector<uint64_t> shape(3 - rank, 1);
-                    shape.insert(shape.end(), usizes.begin(), usizes.end());
-                    mdarray<hdl_integer> arr(shape, make_hdl(0));
+                    auto arr = array_value<hdl_integer>::zero_based(usizes, make_hdl(0));
                     for (uint64_t n = 0; n < reps; n++) {
                         wide_integer piece =
                             (raw >> static_cast<size_t>(offset + (reps - 1 - n) * w)) & mask;
                         size_t tmp = static_cast<size_t>(n);
-                        std::vector<int64_t> at(3, 0);
+                        std::vector<int64_t> at(rank, 0);
                         for (size_t d = rank; d-- > 0;) {
-                            at[3 - rank + d] = static_cast<int64_t>(tmp % usizes[d]);
+                            at[d] = static_cast<int64_t>(tmp % usizes[d]);
                             tmp /= usizes[d];
                         }
-                        arr.set_value(at, make_hdl(piece));
+                        arr.set(at, make_hdl(piece));
                     }
                     auto prefix = id.get_instance();
                     prefix.push_back(id.get_name());
@@ -1739,7 +1734,12 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::extract_str
             auto arr = res.get_int_array();
             for (size_t i = 0; i < st.member.size(); i++) {
                 int arr_idx = st.member.size() - 1 - i;
-                auto field_val = arr.get_value({static_cast<int64_t>(arr_idx)});
+                std::optional<resolved_parameter> field_val;
+                if (arr.rank() > 1) {
+                    if (auto row = arr.slice(arr_idx)) field_val = resolved_parameter(*row);
+                } else if (auto element = arr.at({arr_idx})) {
+                    field_val = resolved_parameter(*element);
+                }
                 if (field_val) {
                     auto prefix = id.get_instance();
                     prefix.push_back(id.get_name());

@@ -63,6 +63,24 @@ void Identifier_token::propagate_function(const hdl_function_def_ptr &def) {
     }
 }
 
+namespace {
+    // One index per dimension reads an element, fewer indices read a sub array
+    template<typename T>
+    std::optional<resolved_parameter> read_array(array_value<T> values, const std::vector<int64_t> &indices) {
+        if (indices.size() >= values.rank()) {
+            auto element = values.at(indices);
+            if (!element) return std::nullopt;
+            return resolved_parameter(*element);
+        }
+        for (const auto index : indices) {
+            auto row = values.slice(index);
+            if (!row) return std::nullopt;
+            values = std::move(*row);
+        }
+        return resolved_parameter(values);
+    }
+}
+
 std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
     const std::map<qualified_identifier, resolved_parameter> &context, [[maybe_unused]] const std::optional<resolved_type> &expected_type) {
     auto it = context.find(id);
@@ -84,14 +102,12 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
 
         std::optional<resolved_parameter> current;
         if (resolved.is_int_array()) {
-            auto values = resolved.get_int_array();
-            auto array_val = values.get_value(indices);
-            if (array_val.has_value()) current = array_val.value();
+            auto element = read_array(resolved.get_int_array(), indices);
+            if (element.has_value()) current = element.value();
             else current = static_cast<hdl_integer>(0);
         } else if (resolved.is_string_array()) {
-            auto values = resolved.get_string_array();
-            auto array_val = values.get_value(indices);
-            if (array_val.has_value()) current = resolved_parameter(array_val.value());
+            auto element = read_array(resolved.get_string_array(), indices);
+            if (element.has_value()) current = element.value();
             else current = resolved_parameter("");
         } else if (resolved.is_integer() && !indices.empty()) {
             int64_t bit = indices[0];

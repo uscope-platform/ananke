@@ -82,7 +82,7 @@ public:
         return solved_value.value().get_integer();
     }
 
-    [[nodiscard]] std::optional<mdarray<hdl_integer>> get_int_array_value() const{
+    [[nodiscard]] std::optional<array_value<hdl_integer>> get_int_array_value() const{
         if (!solved_value.has_value()) return {};
         return solved_value.value().get_int_array();
     }

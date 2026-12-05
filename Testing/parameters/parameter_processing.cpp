@@ -179,8 +179,7 @@ TEST(parameter_processing, package_parameters_in_array_init) {
 
     auto param_val = solved.at(qualified_identifier("AXI_ADDRESSES")).get_int_array();
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0,0}, {3,2,1});
+    auto av = array_value<hdl_integer>::from_list({3,2,1});
     ASSERT_EQ(param_val, av);
 }
 
@@ -350,8 +349,7 @@ TEST(parameter_processing, array_instance_parameter_override) {
     check_params.push_back(p);
 
     p = std::make_shared<HDL_parameter>();
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0,0}, {9,8});
+    auto av = array_value<hdl_integer>::from_list({9,8});
     auto tk = Numeric_token(0, 0);
     tk.set_value(av);
     p->set_raw_value(std::make_shared<Numeric_token>(tk));
@@ -447,7 +445,7 @@ TEST(parameter_processing, packed_array_initialization_expression_override) {
     ASSERT_NE(array_param, nullptr);
     auto array_val = array_param->get_int_array_value();
     ASSERT_TRUE(array_val.has_value());
-    ASSERT_EQ(array_val.value().get_value({0,0,0}), 5);
+    ASSERT_EQ(array_val.value().at({0}), 5);
 
 }
 
@@ -602,8 +600,8 @@ TEST(parameter_processing, complex_vector_function_parameter) {
     auto param = ast_v2->find_parameter("AXI_ADDRESSES");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_int_array_value().has_value());
-    auto param_value = param->get_int_array_value().value().get_1d_slice({0, 0});
-    mdarray<hdl_integer>::md_1d_array reference = {44, 100, 200, 300, 667};
+    auto param_value = param->get_int_array_value().value().first_row();
+    std::vector<hdl_integer> reference = {44, 100, 200, 300, 667};
     ASSERT_EQ(param_value, reference);
 
 }
@@ -648,8 +646,8 @@ TEST(parameter_processing, complex_vector_function_parameter_endiannes_mismatch)
 
     auto param = ast_v2->find_parameter("AXI_ADDRESSES");
     ASSERT_NE(param, nullptr);
-    auto param_value = param->get_int_array_value().value().get_1d_slice({0, 0});
-    mdarray<hdl_integer>::md_1d_array reference = {667, 300, 200, 100, 44};
+    auto param_value = param->get_int_array_value().value().first_row();
+    std::vector<hdl_integer> reference = {667, 300, 200, 100, 44};
     ASSERT_EQ(param_value, reference);
 
 }
@@ -704,8 +702,8 @@ TEST(parameter_processing, simple_package_in_function_initialization) {
     auto solved = parameter_solver::process_parameters(mod->get_parameter_statements(), ctx);
 
     auto param = solved.at(qualified_identifier("AXI_ADDRESSES")).get_int_array();
-    auto param_value = param.get_1d_slice({0, 0});
-    mdarray<hdl_integer>::md_1d_array reference = {0x43c00000,0x43c30004};
+    auto param_value = param.first_row();
+    std::vector<hdl_integer> reference = {0x43c00000,0x43c30004};
     ASSERT_EQ(param_value, reference);
 }
 
@@ -756,8 +754,8 @@ TEST(parameter_processing, nested_package_in_function_initialization) {
     auto solved = parameter_solver::process_parameters(mod->get_parameter_statements(), ctx);
 
     auto param = solved.at(qualified_identifier("AXI_ADDRESSES")).get_int_array();
-    auto param_value = param.get_1d_slice({0, 0});
-    mdarray<hdl_integer>::md_1d_array reference = {0x43c00000,0x43c30004};
+    auto param_value = param.first_row();
+    std::vector<hdl_integer> reference = {0x43c00000,0x43c30004};
     ASSERT_EQ(param_value, reference);
 }
 
@@ -1277,9 +1275,9 @@ TEST(parameter_processing, override_with_function_parameter) {
 
     auto fcn_param = ast_v2->find_parameter("FUNCTION_PARAM");
     ASSERT_NE(fcn_param, nullptr);
-    mdarray<hdl_integer>::md_1d_array reference = {100, 130, 356};
+    std::vector<hdl_integer> reference = {100, 130, 356};
     ASSERT_TRUE(fcn_param->get_int_array_value().has_value());
-    EXPECT_EQ(fcn_param->get_int_array_value().value().get_1d_slice({0, 0}), reference);
+    EXPECT_EQ(fcn_param->get_int_array_value().value().first_row(), reference);
 
     auto dep = ast_v2->get_dependencies()[0];
     auto param_1 = dep->find_parameter("param_1");
@@ -1363,8 +1361,7 @@ TEST(parameter_processing, override_package_function) {
 
     auto solved = parameter_solver::process_parameters(to_solve, ctx);
 
-    mdarray<hdl_integer>av;
-    av.set_1d_slice({0,0}, {0, 100, 200});
+    auto av = array_value<hdl_integer>::from_list({0, 100, 200});
     EXPECT_EQ(solved.at(qualified_identifier("p1_t")).get_int_array(), av);
 }
 
@@ -1691,8 +1688,7 @@ TEST(parameter_processing, init_list_override) {
     p.set_type(std::make_shared<HDL_simple_type>(param_type));
     p.set_raw_value(std::make_shared<Concatenation>(c));
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0,0}, {1136656448,1136656384});
+    auto av = array_value<hdl_integer>::from_list({1136656448,1136656384});
     p.set_value(av);
 
     check_params.push_back(std::make_shared<HDL_parameter>(p));
@@ -1716,7 +1712,7 @@ TEST(parameter_processing, init_list_override) {
     p.set_type(std::make_shared<HDL_simple_type>(param_type_2));
     p.set_raw_value(std::make_shared<Replication>(r));
 
-    av.set_1d_slice({0,0}, {64,64});
+    av = array_value<hdl_integer>::from_list({64,64});
     p.set_value(av);
 
     check_params.push_back(std::make_shared<HDL_parameter>(p));
@@ -2482,8 +2478,8 @@ TEST(parameter_processing, unpacked_struct_override) {
     auto val = val_param->get_int_array_value();
     ASSERT_TRUE(val.has_value());
     // unpacked struct => array, last member at index 0
-    EXPECT_EQ(val->get_value({0}), hdl_integer(200));
-    EXPECT_EQ(val->get_value({1}), hdl_integer(100));
+    EXPECT_EQ(val->at({0}), hdl_integer(200));
+    EXPECT_EQ(val->at({1}), hdl_integer(100));
 }
 
 TEST(parameter_processing, circular_self_reference) {

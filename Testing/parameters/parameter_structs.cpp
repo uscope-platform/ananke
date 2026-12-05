@@ -313,11 +313,10 @@ TEST(parameter_extraction, struct_unpacked_parameter) {
     EXPECT_EQ(p->get_expression()->as<Concatenation>(), c);
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {17, 42});
+    auto expected_values = array_value<hdl_integer>::from_list({17, 42});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("struct_param"), array_value},
+        {qualified_identifier("struct_param"), expected_values},
         {qualified_identifier("","struct_param", "field_a"), hdl_integer(42)},
         {qualified_identifier("","struct_param", "field_b"), hdl_integer(17)}
     };
@@ -481,10 +480,9 @@ TEST(parameter_extraction, anonymous_unpacked_struct_parameter) {
     ASSERT_TRUE(st.member[1].type != nullptr);
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {17, 42});
+    auto expected_values = array_value<hdl_integer>::from_list({17, 42});
     qualified_identifier sid = qualified_identifier("anon_struct");
-    EXPECT_EQ(defaults[sid], array_value);
+    EXPECT_EQ(defaults[sid], expected_values);
 }
 
 TEST(parameter_extraction, enum_typedef_parameter) {
@@ -745,8 +743,7 @@ endmodule
     auto mod_context = package_solver().retrieve(mod->get_parameter_statements(), d_store);
     auto solved = parameter_solver::process_parameters(mod->get_parameter_statements(), mod_context);
 
-    mdarray<hdl_integer> expected;
-    expected.set_1d_slice({0, 0}, {
+    auto expected = array_value<hdl_integer>::from_list({
         static_cast<hdl_integer>((8LL << 32) | 23),
         static_cast<hdl_integer>((11LL << 32) | 52),
         static_cast<hdl_integer>((5LL << 32) | 10),
@@ -820,8 +817,7 @@ endmodule
 
     auto solved = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> expected;
-    expected.set_1d_slice({0, 0}, {
+    auto expected = array_value<hdl_integer>::from_list({
         static_cast<hdl_integer>((1LL << 32) | 2),
         static_cast<hdl_integer>((3LL << 32) | 4)
     });
@@ -890,8 +886,8 @@ endpackage
     m_id.set_instance_prefix({"V"});
     ASSERT_TRUE(solved.contains(m_id));
     auto arr = solved.at(m_id).get_int_array();
-    EXPECT_EQ(arr.get_value({0}).value().get_value(), 0x11);
-    EXPECT_EQ(arr.get_value({1}).value().get_value(), 0x22);
+    EXPECT_EQ(arr.at({0}).value().get_value(), 0x11);
+    EXPECT_EQ(arr.at({1}).value().get_value(), 0x22);
 }
 
 TEST(parameter_extraction, package_literal_bare_enum_member) {
@@ -980,8 +976,7 @@ endmodule
 
     auto solved = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> expected;
-    expected.set_1d_slice({0, 0}, {
+    auto expected = array_value<hdl_integer>::from_list({
         static_cast<hdl_integer>(1),
         static_cast<hdl_integer>(2)
     });
@@ -1288,15 +1283,8 @@ endmodule
     auto arr_val = arr->get_int_array_value();
     ASSERT_TRUE(arr_val.has_value());
     // MSB->LSB per element: mode=4, data=0xFF -> 0x4FF; two elements.
-    auto data = arr_val->get_data();
-    size_t count = 0;
-    for (auto &l2 : data)
-        for (auto &l1 : l2)
-            for (auto &v : l1) {
-                EXPECT_EQ(v.get_value(), 0x4FF);
-                count++;
-            }
-    EXPECT_EQ(count, 2);
+    for (auto &v : arr_val->elements()) EXPECT_EQ(v.get_value(), 0x4FF);
+    EXPECT_EQ(arr_val->elements().size(), 2);
 }
 
 TEST(parameter_extraction, concat_item_binary_after_composite) {

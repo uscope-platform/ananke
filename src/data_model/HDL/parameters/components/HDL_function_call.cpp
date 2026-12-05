@@ -141,7 +141,7 @@ void HDL_function_call::apply_member_assignment(
                             size_map[midx] = HDL_function_call::declared_member_width(
                                 members[i].type, ctx, fit->second.get_integer().get_size());
                         } else if (fit->second.is_int_array()) {
-                            auto slice = fit->second.get_int_array().get_1d_slice({0, 0});
+                            auto slice = fit->second.get_int_array().first_row();
                             if (slice.empty()) continue;
                             value_map[midx] = slice[0];
                             size_map[midx] = 0;
@@ -161,7 +161,7 @@ void HDL_function_call::apply_member_assignment(
             value_map[idx] = val.value().get_integer();
             size_map[idx] = val.value().get_integer().get_size();
         } else if (val.value().is_int_array()) {
-            auto slice = val.value().get_int_array().get_1d_slice({0, 0});
+            auto slice = val.value().get_int_array().first_row();
             if (slice.empty()) {
                 spdlog::warn("Empty array value in function body assignment, defaulting to 0");
                 return;
@@ -225,7 +225,7 @@ void HDL_function_call::apply_member_assignment(
                             members[i].type, ctx, val.value().get_integer().get_size());
                     }
                 } else if (val.value().is_int_array()) {
-                    auto slice = val.value().get_int_array().get_1d_slice({0, 0});
+                    auto slice = val.value().get_int_array().first_row();
                     if (slice.empty()) {
                         spdlog::warn("Empty array value in function body assignment, defaulting to 0");
                         return;
@@ -242,13 +242,11 @@ void HDL_function_call::apply_member_assignment(
             auto idx_res = index->evaluate(ctx, expected_type);
             if (!idx_res.has_value() || !idx_res.value().is_integer()) return;
             if (!val.value().is_integer()) return;
-            std::vector<int64_t> idxv = {idx_res.value().get_integer().get_value()};
-            while (idxv.size() < 3) idxv.insert(idxv.begin(), 0);
-            mdarray<hdl_integer> arr;
+            array_value<hdl_integer> arr;
             auto it = ctx.find(target);
             if (it != ctx.end() && it->second.is_int_array())
                 arr = it->second.get_int_array();
-            arr.set_value(idxv, val.value().get_integer());
+            arr.write_growing(idx_res.value().get_integer().get_value(), val.value().get_integer());
             ctx[target] = resolved_parameter(arr);
         } else {
             ctx[target] = val.value();
@@ -318,7 +316,7 @@ void HDL_function_call::apply_concat_assignment(
         rhs_bits = iv.to_wide() & hdl_integer::width_mask(native).to_wide();
         rhs_width = native;
     } else if (val.value().is_int_array()) {
-        auto packed = val.value().get_int_array().get_1d_slice({0, 0});
+        auto packed = val.value().get_int_array().first_row();
         if (packed.empty()) return;
         int64_t shift = 0;
         for (const auto &e : packed) {
@@ -964,9 +962,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         return resolved_parameter(pack_values(values, sizes));
     }
 
-    mdarray<hdl_integer> result;
-    result.set_1d_slice({0, 0}, values);
-    return result;
+    return resolved_parameter(array_value<hdl_integer>::from_list(values));
 }
 
 void HDL_function_call::apply_return_order_reversal(

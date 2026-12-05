@@ -41,6 +41,7 @@ set(ANANKE_TESTS
         data_model/Constraints_test.cpp
         data_model/hdl_resource_testing.cpp
         data_model/initialization_list.cpp
+        data_model/array_value_test.cpp
         data_model/settings_store_test.cpp
         data_model/data_store_test.cpp
         data_model/DataFile_test.cpp

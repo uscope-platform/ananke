@@ -59,7 +59,7 @@ void processor_detection::process_node(const std::shared_ptr<hdl_ast_node> &node
                     spdlog::warn("Processor {} has a negative address index, thus it will be omitted from the application file", proc.get_name());
                     continue;
                 }
-                auto addr_opt = addr_value.value().get_int_array().get_value({0,0,addr_idx});
+                auto addr_opt = addr_value.value().get_int_array().at({addr_idx});
                 if(!addr_opt.has_value()) {
                     spdlog::warn("Processor {} address index {} is out of range, thus it will be omitted from the application file", proc.get_name(), addr_idx);
                     continue;

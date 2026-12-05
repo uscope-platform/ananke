@@ -75,7 +75,7 @@ std::optional<resolved_type> HDL_enum_type::evaluate_type(
         auto span = first > second ? (first - second) : (second - first);
         if (span > 1'000'000) {
             // Corrupted bound arithmetic (e.g. the defining context was not
-            // resolvable) must never materialize as mdarray dimensions.
+            // resolvable) must never materialize as array_value dimensions.
             spdlog::warn("enum dimension evaluates to {} cells, refusing to build", span.str());
             return std::nullopt;
         }

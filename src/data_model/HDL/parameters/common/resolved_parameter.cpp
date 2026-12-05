@@ -24,12 +24,12 @@ std::string resolved_parameter::get_string() const {
     return std::get<std::string>(content);
 }
 
-mdarray<hdl_integer> resolved_parameter::get_int_array() const {
-    return std::get<mdarray<hdl_integer>>(content);
+array_value<hdl_integer> resolved_parameter::get_int_array() const {
+    return std::get<array_value<hdl_integer>>(content);
 }
 
-mdarray<std::string> resolved_parameter::get_string_array() const {
-    return std::get<mdarray<std::string>>(content);
+array_value<std::string> resolved_parameter::get_string_array() const {
+    return std::get<array_value<std::string>>(content);
 }
 
 double resolved_parameter::get_real() const {

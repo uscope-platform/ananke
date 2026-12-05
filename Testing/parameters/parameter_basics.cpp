@@ -699,8 +699,7 @@ TEST(parameter_extraction, strings_dafault_init) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<std::string> tti_val;
-    tti_val.set_1d_slice({0, 0}, {"\"FILE\"", "\"FILE\"", "\"FILE\"", "\"FILE\""});
+    auto tti_val = array_value<std::string>::from_list({"\"FILE\"", "\"FILE\"", "\"FILE\"", "\"FILE\""});
 
     ASSERT_EQ(3, defaults.at(qualified_identifier("N_CORES")).get_integer());
     ASSERT_EQ(tti_val, defaults.at(qualified_identifier("TRANSLATION_TABLE_INIT")).get_string_array());
@@ -766,8 +765,7 @@ TEST(parameter_extraction, string_array_selection) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<std::string> tti_val;
-    tti_val.set_1d_slice({0, 0}, {"\"FILE\"", "\"FILE\"", "\"FILE\"", "\"FILE\""});
+    auto tti_val = array_value<std::string>::from_list({"\"FILE\"", "\"FILE\"", "\"FILE\"", "\"FILE\""});
 
     ASSERT_EQ(3, defaults.at(qualified_identifier("N_CORES")).get_integer());
     ASSERT_EQ(tti_val, defaults.at(qualified_identifier("TRANSLATION_TABLE_INIT")).get_string_array());
@@ -828,8 +826,7 @@ TEST(parameter_extraction, strings_array) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<std::string> tti_val;
-    tti_val.set_1d_slice({0, 0}, {"\"FILE\"", "\"FILE\"", "\"FILE\""});
+    auto tti_val = array_value<std::string>::from_list({"\"FILE\"", "\"FILE\"", "\"FILE\""});
 
     ASSERT_EQ(3,defaults.at(qualified_identifier("N_CORES")).get_integer());
     ASSERT_EQ(tti_val, defaults.at(qualified_identifier("TRANSLATION_TABLE_INIT")).get_string_array());
@@ -1753,8 +1750,7 @@ TEST(parameter_extraction, negative_number_parameters) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {8, 32});
+    auto av = array_value<hdl_integer>::from_list({8, 32});
 
     hdl_integer v;
     v.set_value( -32767);
@@ -1921,8 +1917,7 @@ TEST(parameter_extraction, interface_parameters) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {8, 32});
+    auto av = array_value<hdl_integer>::from_list({8, 32});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("DATA_WIDTH"), 32},
@@ -2361,10 +2356,9 @@ TEST(parameter_extraction, typedef_parameter) {
 
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {5, 32});
+    auto expected_values = array_value<hdl_integer>::from_list({5, 32});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value}
+        {qualified_identifier("array_parameter"), expected_values}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));
@@ -2410,10 +2404,9 @@ TEST(parameter_processing, typedef_in_package_parameter) {
     parameter_solver::propagate_types(module, d_store);
     auto defaults = parameter_solver::process_parameters(module->get_parameter_statements(), {});
 
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {5, 32});
+    auto expected_values = array_value<hdl_integer>::from_list({5, 32});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value}
+        {qualified_identifier("array_parameter"), expected_values}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));

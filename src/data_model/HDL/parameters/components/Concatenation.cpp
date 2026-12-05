@@ -81,6 +81,24 @@ struct concat_expected_sizing {    bool packing = false;
     std::vector<std::optional<resolved_type>> child_sizing;
 };
 
+// Adds an array component to the array being built by a literal. For a one
+// dimensional target its elements are appended, otherwise it becomes one entry of
+// the outermost dimension. Without a target type a lone component is kept as is.
+std::optional<array_value<hdl_integer>> append_array(
+    const array_value<hdl_integer> &built,
+    const array_value<hdl_integer> &item,
+    size_t target_rank
+) {
+    using array = array_value<hdl_integer>;
+    if (target_rank == 1) return array::join(built, item);
+    if (item.empty()) return built;
+    if (built.empty()) return target_rank == 0 ? std::optional(item) : array::wrap({item});
+    if (built.rank() == item.rank()) return array::wrap({built, item});
+    const auto row = array::wrap({item});
+    if (!row) return std::nullopt;
+    return array::join(built, *row);
+}
+
 concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_components) {
     concat_expected_sizing d;
     d.child_sizing.resize(n_components);
@@ -340,11 +358,8 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
                 int64_t piece = 1;
                 for (auto &ps : cur.fields_sizes[src].packed_sizes) piece *= ps;
                 if (piece <= 0) return std::unexpected{wrong_type};
-                const auto flat_data = raw_value.get_int_array().get_data();
-                std::vector<hdl_integer> flat;
-                for (auto &l2 : flat_data)
-                    for (auto &l1 : l2)
-                        for (auto &v : l1) flat.push_back(v);
+                const auto array = raw_value.get_int_array();
+                const auto &flat = array.elements();
                 if (flat.empty()) return std::unexpected{missing_value};
                 for (auto it = flat.rbegin(); it != flat.rend(); ++it) {
                     values.push_back(*it);
@@ -375,7 +390,7 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
         auto v = components[0]->evaluate(context, cur.child_sizing[0]);
         if (!v.has_value()) return std::unexpected{missing_value};
         if (v.value().is_string()) {
-            mdarray<std::string> result_string;
+            std::vector<std::string> strings;
             for (int64_t i = 0;i<concat_size; i++) {
                 int64_t idx = reverse_order ? concat_size - i - 1 : i;
                 auto value_opt = components[idx]->evaluate(context, cur.child_sizing[idx]);
@@ -384,70 +399,53 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
                     spdlog::warn("Concatenating mixed string and non-string components, defaulting to 0");
                     return std::unexpected{wrong_type};
                 }
-                mdarray<std::string> to_concat;
-                to_concat.set_value(0,value_opt.value().get_string());
-                auto concat_res = mdarray<std::string>::concatenate(result_string, to_concat);
-                if (!concat_res.has_value()) {
-                    spdlog::warn("Concatenation of arrays with incompatible shapes, defaulting to empty");
-                    return std::unexpected{missing_value};
-                }
-                result_string = concat_res.value();
+                strings.push_back(value_opt.value().get_string());
             }
-            result = result_string;
+            result = resolved_parameter(array_value<std::string>::from_list(strings));
         } else {
-            mdarray<hdl_integer> result_array;
+            array_value<hdl_integer> result_array;
             for (int64_t i = 0;i<concat_size; i++) {
                 int64_t idx = reverse_order ? concat_size - i - 1 : i;
                 auto value_opt = components[idx]->evaluate(context, cur.child_sizing[idx]);
                 if (!value_opt.has_value()) return std::unexpected{missing_value};
+                std::optional<array_value<hdl_integer>> appended;
                 if (value_opt.value().is_integer()) {
-                    mdarray<hdl_integer> to_concat;
-                    to_concat.set_value(0,value_opt.value().get_integer());
-                    auto concat_res = mdarray<hdl_integer>::concatenate(result_array, to_concat);
-                    if (!concat_res.has_value()) {
-                        spdlog::warn("Concatenation of arrays with incompatible shapes, defaulting to empty");
-                        return std::unexpected{missing_value};
-                    }
-                    result_array = concat_res.value();
+                    appended = array_value<hdl_integer>::join(
+                        result_array, array_value<hdl_integer>::from_list({value_opt.value().get_integer()}));
                 } else if (value_opt.value().is_int_array()) {
-                    auto array_res = value_opt.value().get_int_array();
-                    auto concat_res = cur.unpacked_dimension.size() == 1
-                        ? mdarray<hdl_integer>::concatenate(result_array, array_res)
-                        : mdarray<hdl_integer>::stack(result_array, array_res);
-                    if (!concat_res.has_value()) {
-                        spdlog::warn("Concatenation of arrays with incompatible shapes, defaulting to empty");
-                        return std::unexpected{missing_value};
-                    }
-                    result_array = concat_res.value();
+                    appended = append_array(result_array, value_opt.value().get_int_array(), cur.unpacked_dimension.size());
                 } else {
                     spdlog::warn("Concatenating unsupported component type, defaulting to 0");
                     return std::unexpected{wrong_type};
                 }
+                if (!appended.has_value()) {
+                    spdlog::warn("Concatenation of arrays with incompatible shapes, defaulting to empty");
+                    return std::unexpected{missing_value};
+                }
+                result_array = std::move(appended.value());
             }
-            result = result_array;
+            result = resolved_parameter(result_array);
         }
     }
     if (default_initialization) {
         if (!result.has_value()) return result;
         auto dims = cur.unpacked_dimension;
-        while (dims.size()<3) dims.insert(dims.begin(), 1);
-        bool zero_dim = false;
-        for (auto d : dims) if (d == 0) zero_dim = true;
-        if (zero_dim) {
-            spdlog::warn("Array default initialization with a zero dimension is not supported, defaulting to 0");
-            return std::unexpected{missing_value};
+        if (dims.empty()) dims = {1};
+        for (auto d : dims) {
+            if (d == 0) {
+                spdlog::warn("Array default initialization with a zero dimension is not supported, defaulting to 0");
+                return std::unexpected{missing_value};
+            }
         }
         if(result.value().is_int_array()) {
-            auto val = result.value().get_int_array().get_scalar();
-            if (!val) return std::unexpected{missing_arguments};
-            mdarray result_array = {dims, val.value()};
-            return result_array;
+            const auto values = result.value().get_int_array();
+            if (values.empty()) return std::unexpected{missing_arguments};
+            return resolved_parameter(array_value<hdl_integer>::zero_based(dims, values.elements().front()));
         }
         if(result.value().is_string_array()) {
-            auto val = result.value().get_string_array().get_scalar();
-            if (!val) return std::unexpected{missing_arguments};
-            mdarray result_array = {dims, val.value()};
-            return result_array;
+            const auto values = result.value().get_string_array();
+            if (values.empty()) return std::unexpected{missing_arguments};
+            return resolved_parameter(array_value<std::string>::zero_based(dims, values.elements().front()));
         }
     }
     return result;

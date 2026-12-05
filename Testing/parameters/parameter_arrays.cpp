@@ -88,8 +88,7 @@ TEST(parameter_extraction, array_assignment) {
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {8, 32});
+    auto av = array_value<hdl_integer>::from_list({8, 32});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("simple_numeric_p"), 32},
@@ -148,8 +147,7 @@ TEST(parameter_extraction, default_assign) {
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {5, 5});
+    auto av = array_value<hdl_integer>::from_list({5, 5});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("test_array"), av}
@@ -218,8 +216,7 @@ TEST(parameter_extraction, array_concatenation) {
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {8,32});
+    auto av = array_value<hdl_integer>::from_list({8,32});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("simple_numeric_p"), 32},
@@ -280,10 +277,9 @@ TEST(parameter_extraction, array_parameter) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {5, 32});
+    auto expected_values = array_value<hdl_integer>::from_list({5, 32});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value}
+        {qualified_identifier("array_parameter"), expected_values}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));
@@ -340,10 +336,9 @@ TEST(parameter_extraction, array_parameter_ascending) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {32, 5});
+    auto expected_values = array_value<hdl_integer>::from_list({32, 5});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value}
+        {qualified_identifier("array_parameter"), expected_values}
     };
     for(const auto& [name, value]:check_defaults){
         ASSERT_TRUE(defaults.contains(name));
@@ -470,10 +465,9 @@ TEST(parameter_extraction, simple_array_propagation) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {5, 32});
+    auto expected_values = array_value<hdl_integer>::from_list({5, 32});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value},
+        {qualified_identifier("array_parameter"), expected_values},
         {qualified_identifier("array_parameter_expr_p"), 37},
     };
     for(const auto& [name, value]:check_defaults){
@@ -552,10 +546,9 @@ TEST(parameter_extraction, simple_ascending_array_propagation) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {32, 5});
+    auto expected_values = array_value<hdl_integer>::from_list({32, 5});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value},
+        {qualified_identifier("array_parameter"), expected_values},
         {qualified_identifier("array_parameter_expr_p"), 27},
     };
     for(const auto& [name, value]:check_defaults){
@@ -644,10 +637,9 @@ TEST(parameter_extraction, array_expression) {
     }
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> array_value;
-    array_value.set_1d_slice({0, 0}, {5, 32});
+    auto expected_values = array_value<hdl_integer>::from_list({5, 32});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
-        {qualified_identifier("array_parameter"), array_value},
+        {qualified_identifier("array_parameter"), expected_values},
         {qualified_identifier("array_parameter_expr_p"), 37},
         {qualified_identifier("sv_numeric_p"), 1},
 
@@ -811,8 +803,7 @@ TEST(parameter_extraction, simple_repetition_initialization) {
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_2d_slice({0}, {{1,1}});
+    auto av = array_value<hdl_integer>::from_list({1,1});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("repetition_size"), 2},
@@ -1021,11 +1012,10 @@ TEST(parameter_extraction, repetition_initialization) {
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av, av2, av3, av4;
-    av.set_2d_slice({0}, {{1,1}});
-    av2.set_2d_slice({0}, {{4,4}});
-    av3.set_2d_slice({0}, {{4, 4, 1, 1}});
-    av4.set_2d_slice({0}, {{4, 4, 2, 1}});
+    auto av = array_value<hdl_integer>::from_list({1,1});
+    auto av2 = array_value<hdl_integer>::from_list({4,4});
+    auto av3 = array_value<hdl_integer>::from_list({4, 4, 1, 1});
+    auto av4 = array_value<hdl_integer>::from_list({4, 4, 2, 1});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("repetition_size"), 2},
@@ -1163,8 +1153,7 @@ TEST(parameter_extraction, multpidim_packed_array) {
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {201, 169});
+    auto av = array_value<hdl_integer>::from_list({201, 169});
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("packed_param"), av }
     };
@@ -1231,8 +1220,7 @@ TEST(parameter_extraction, packed_bit_access) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {8, 32});
+    auto av = array_value<hdl_integer>::from_list({8, 32});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("param_a"), -1},
@@ -1283,14 +1271,13 @@ TEST(parameter_extraction, negative_number_array_init) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
     hdl_integer a;
     a.set_value(32767);
     a.set_signed(true);
     hdl_integer b;
     b.set_value(-32767);
     b.set_signed(true);
-    av.set_1d_slice({0, 0}, {a, b});
+    auto av = array_value<hdl_integer>::from_list({a, b});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("negative_array_param"), av}
@@ -1346,8 +1333,7 @@ TEST(parameter_extraction, expression_array_init) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {42, 9});
+    auto av = array_value<hdl_integer>::from_list({42, 9});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("expression_array_param"), av}
@@ -1448,9 +1434,8 @@ TEST(parameter_extraction, combined_packed_unpacked_init) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av, av2;
-    av.set_1d_slice({0, 0}, {29, 226});
-    av2.set_1d_slice({0, 0}, {0, 255});
+    auto av = array_value<hdl_integer>::from_list({29, 226});
+    auto av2 = array_value<hdl_integer>::from_list({0, 255});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("param_a"), av},
@@ -1538,8 +1523,7 @@ TEST(parameter_extraction, mixed_packed_unpacked_init) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {0x27e0, 0xe0, 3 , 3, 3});
+    auto av = array_value<hdl_integer>::from_list({0x27e0, 0xe0, 3 , 3, 3});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("SS_POLARITY_DEFAULT"), 0},
@@ -1646,9 +1630,9 @@ TEST(parameter_extraction, multidimensional_packed_array) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {226, 29});
-    av.set_1d_slice({0, 1}, {29, 226});
+    auto av = *array_value<hdl_integer>::wrap({
+        array_value<hdl_integer>::from_list({226, 29}),
+        array_value<hdl_integer>::from_list({29, 226})});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("param_a"), av}
@@ -1761,10 +1745,10 @@ TEST(parameter_extraction, array_initialization_default) {
         ASSERT_EQ(*check_params[i], *parameters[i]);
     }
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {3, 3});
-    av.set_1d_slice({0, 1}, {3, 3});
-    av.set_1d_slice({0, 2}, {3, 3});
+    auto av = *array_value<hdl_integer>::wrap({
+        array_value<hdl_integer>::from_list({3, 3}),
+        array_value<hdl_integer>::from_list({3, 3}),
+        array_value<hdl_integer>::from_list({3, 3})});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("test_parameter"), av}

@@ -333,8 +333,7 @@ TEST(parameter_extraction, loop_function_parameter) {
     parameter_solver::propagate_functions(resource, nullptr);
     auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {0, 100, 200});
+    auto av = array_value<hdl_integer>::from_list({0, 100, 200});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("TEST_PARAM"), av}
@@ -397,8 +396,7 @@ TEST(parameter_extraction, parametric_loop_function_parameter) {
     parameter_solver::propagate_functions(resource, nullptr);
     auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {0, 100, 200});
+    auto av = array_value<hdl_integer>::from_list({0, 100, 200});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("TEST_PARAM"), av}
@@ -674,8 +672,7 @@ TEST(parameter_extraction, struct_returning_function) {
     parameter_solver::propagate_functions(resource, d_store);
     auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
 
-    mdarray<hdl_integer> av;
-    av.set_1d_slice({0, 0}, {0x1000, 0x400});
+    auto av = array_value<hdl_integer>::from_list({0x1000, 0x400});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults = {
         {qualified_identifier("TEST_PARAM"), av}
@@ -3007,8 +3004,7 @@ TEST(parameter_extraction, real_rom_generation_function) {
     auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
 
     // Midpoint reciprocals scaled by 2^6 round to 60, 54, 49, 45, 41, 38, 35, 33; the ROM keeps bits [4:0].
-    mdarray<hdl_integer> rom;
-    rom.set_1d_slice({0, 0}, {28, 22, 17, 13, 9, 6, 3, 1});
+    auto rom = array_value<hdl_integer>::from_list({28, 22, 17, 13, 9, 6, 3, 1});
 
     ASSERT_TRUE(defaults.contains(qualified_identifier("ROM")));
     ASSERT_EQ(resolved_parameter(rom), defaults.at(qualified_identifier("ROM")));

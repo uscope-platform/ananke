@@ -43,8 +43,7 @@ TEST(Initialization_list, get_values_1d_unpacked)  {
     p.set_type(std::make_shared<HDL_simple_type>(param_type));
     p.set_raw_value(std::make_shared<Concatenation>(c));
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_1d_slice({0, 0}, {69, 6, 4 , 3, 5});
+    auto check_array = array_value<hdl_integer>::from_list({69, 6, 4 , 3, 5});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -84,8 +83,8 @@ TEST(Initialization_list, get_values_2d_unpacked) {
     p.set_raw_value(std::make_shared<Concatenation>(outer_c));
 
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_2d_slice({0, 0}, {{54,69,6},{4,3,5}});
+    auto check_array = *array_value<hdl_integer>::wrap({
+        array_value<hdl_integer>::from_list({54,69,6}), array_value<hdl_integer>::from_list({4,3,5})});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -145,8 +144,9 @@ TEST(Initialization_list, get_values_3d_unpacked) {
 
 
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_data({{{11,82,43},{24,13,57}},{{54,69,6},{4,3,5}}});
+    auto check_array = *array_value<hdl_integer>::wrap({
+        *array_value<hdl_integer>::wrap({array_value<hdl_integer>::from_list({11,82,43}), array_value<hdl_integer>::from_list({24,13,57})}),
+        *array_value<hdl_integer>::wrap({array_value<hdl_integer>::from_list({54,69,6}), array_value<hdl_integer>::from_list({4,3,5})})});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -233,8 +233,7 @@ TEST(Initialization_list, get_values_1d_packed) {
     p.set_raw_value(std::make_shared<Concatenation>(outer_c));
 
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_1d_slice({0, 0}, {1, 6, 5, 2, 5});
+    auto check_array = array_value<hdl_integer>::from_list({1, 6, 5, 2, 5});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -297,8 +296,8 @@ TEST(Initialization_list, get_values_2d_packed) {
     p.set_raw_value(std::make_shared<Concatenation>(c_top));
 
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_2d_slice({0}, {{6, 5}, {2, 5}});
+    auto check_array = *array_value<hdl_integer>::wrap({
+        array_value<hdl_integer>::from_list({6, 5}), array_value<hdl_integer>::from_list({2, 5})});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -386,19 +385,9 @@ TEST(Initialization_list, get_values_3d_packed) {
 
 
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_data(
-    {
-            {
-                {1, 2},
-                {0, 3}
-            },
-            {
-                {3, 0},
-                {2, 1}
-            }
-        }
-    );
+    auto check_array = *array_value<hdl_integer>::wrap({
+        *array_value<hdl_integer>::wrap({array_value<hdl_integer>::from_list({1, 2}), array_value<hdl_integer>::from_list({0, 3})}),
+        *array_value<hdl_integer>::wrap({array_value<hdl_integer>::from_list({3, 0}), array_value<hdl_integer>::from_list({2, 1})})});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -431,8 +420,7 @@ TEST(Initialization_list, get_values_concatenation_initialization) {
     p.set_type(std::make_shared<HDL_simple_type>(param_type));
     p.set_raw_value(std::make_shared<Concatenation>(c));
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_1d_slice({0, 0}, {43, 31});
+    auto check_array = array_value<hdl_integer>::from_list({43, 31});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -478,8 +466,7 @@ TEST(Initialization_list, get_values_1d_mixed_packed_unpacked) {
     p.set_type(std::make_shared<HDL_simple_type>(param_type));
     p.set_raw_value(std::make_shared<Concatenation>(outer_c));
 
-    mdarray<hdl_integer> check_array;
-    check_array.set_1d_slice({0, 0}, {0x27e0, 0x220e0, 3 , 3, 3});
+    auto check_array = array_value<hdl_integer>::from_list({0x27e0, 0x220e0, 3 , 3, 3});
 
     auto res = p.evaluate({});
     ASSERT_TRUE(res.has_value());
@@ -564,8 +551,8 @@ TEST(Initialization_list, concatenation_of_packed_arrays) {
 
     auto p = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
     auto param = p[qualified_identifier("INITIAL_REGISTER_VALUES")];
-    mdarray<hdl_integer>::md_1d_array check_array = {224,1,0,0,2,2,2};
-    auto result = param.get_int_array().get_1d_slice({0,0});
+    std::vector<hdl_integer> check_array = {224,1,0,0,2,2,2};
+    auto result = param.get_int_array().first_row();
 
     ASSERT_EQ(check_array, result);
 

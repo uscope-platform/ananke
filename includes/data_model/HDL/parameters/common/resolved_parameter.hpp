@@ -20,7 +20,7 @@
 #include <iomanip>
 #include <cstdint>
 #include <string>
-#include "data_model/mdarray.hpp"
+#include "data_model/array_value.hpp"
 #include "data_model/HDL/parameters/common/hdl_integer.hpp"
 
 
@@ -51,24 +51,24 @@ public:
         content = init_val;
         undefined = false;
     }
-    resolved_parameter(const mdarray<hdl_integer> &init_val) {
+    resolved_parameter(const array_value<hdl_integer> &init_val) {
         content = init_val;
         undefined = false;
     }
-    resolved_parameter(const mdarray<std::string> &init_val) {
+    resolved_parameter(const array_value<std::string> &init_val) {
         content = init_val;
         undefined = false;
     }
     resolved_parameter(solver_errors) = delete; // explicitly stop conversion of an error to a valid value;
     [[nodiscard]] hdl_integer get_integer() const;
     [[nodiscard]] std::string get_string() const;
-    [[nodiscard]] mdarray<hdl_integer> get_int_array() const;
-    [[nodiscard]] mdarray<std::string> get_string_array() const;
+    [[nodiscard]] array_value<hdl_integer> get_int_array() const;
+    [[nodiscard]] array_value<std::string> get_string_array() const;
     [[nodiscard]] double get_real() const;
     [[nodiscard]] bool is_integer() const {return std::holds_alternative<hdl_integer>(content);}
     [[nodiscard]] bool is_string() const {return std::holds_alternative<std::string>(content);}
-    [[nodiscard]] bool is_int_array() const {return std::holds_alternative<mdarray<hdl_integer>>(content);}
-    [[nodiscard]] bool is_string_array() const {return std::holds_alternative<mdarray<std::string>>(content);}
+    [[nodiscard]] bool is_int_array() const {return std::holds_alternative<array_value<hdl_integer>>(content);}
+    [[nodiscard]] bool is_string_array() const {return std::holds_alternative<array_value<std::string>>(content);}
     [[nodiscard]] bool is_real() const {return std::holds_alternative<double>(content);}
 
     void set_undefined() {
@@ -107,7 +107,7 @@ public:
 
 private:
 
-    std::variant<hdl_integer, std::string, mdarray<hdl_integer>,  double, mdarray<std::string>> content;
+    std::variant<hdl_integer, std::string, array_value<hdl_integer>,  double, array_value<std::string>> content;
     bool undefined = true;
 
 };

@@ -84,7 +84,6 @@ std::expected<resolved_parameter, solver_errors> Replication::evaluate(const std
     // construction default (unpacked) applies. Children always evaluate
     // plain, as the old pass never touched them.
     const bool packing_l = expected_type ? expected_type->unpacked_sizes.empty() : false;
-    mdarray<hdl_integer> result;
     auto raw_size = repetition_size->evaluate(context);
     if (!raw_size.has_value()) return std::unexpected{missing_value};
     if (!raw_size.value().is_integer()) return std::unexpected{missing_value};
@@ -94,7 +93,7 @@ std::expected<resolved_parameter, solver_errors> Replication::evaluate(const std
         spdlog::warn("Replication size {} exceeds the maximum supported size of {}, clamping", size, MAX_REPLICATION_SIZE);
         size = MAX_REPLICATION_SIZE;
     }
-    mdarray<hdl_integer>::md_1d_array repeated_value;
+    std::vector<hdl_integer> repeated_value;
     if (repeated_item->is<Expression_v2>()) {
         auto item = repeated_item->as<Expression_v2>().evaluate(context);
         if (!item.has_value()) return std::unexpected{missing_value};
@@ -116,7 +115,7 @@ std::expected<resolved_parameter, solver_errors> Replication::evaluate(const std
         if (item.is_integer())
             repeated_value = std::vector(size, item.get_integer());
         else if (item.is_int_array()) {
-            auto item_vect = item.get_int_array().get_1d_slice({0,0});
+            auto item_vect = item.get_int_array().first_row();
             for (int i = 0; i< size; i++) {
                 repeated_value.insert(repeated_value.end(), item_vect.begin(), item_vect.end());
             }
@@ -141,8 +140,7 @@ std::expected<resolved_parameter, solver_errors> Replication::evaluate(const std
         return std::unexpected{wrong_type};
     }
 
-    result.set_1d_slice({0,0}, repeated_value);
-    return result;
+    return resolved_parameter(array_value<hdl_integer>::from_list(repeated_value));
 }
 
 hdl_integer Replication::pack_repetition(hdl_integer value, int64_t width, int64_t count) {
