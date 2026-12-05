@@ -4255,8 +4255,7 @@ TEST(parameter_extraction, constant_function_struct_argument) {
 }
 
 TEST(parameter_extraction, constant_function_argument_width) {
-    // Arguments with dimensions added to a typedef, or wider than 64 bits, still
-    // convert their actual.
+    // Arguments with dimensions added to a typedef still convert their actual.
     auto test_pattern = R"(
         module test_mod;
             typedef bit [3:0] nibble_t;
@@ -4265,19 +4264,32 @@ TEST(parameter_extraction, constant_function_argument_width) {
                 a_packed_typedef = v * 10;
             endfunction
 
-            function automatic int a_wide_sign(input bit [99:0] v);
-                a_wide_sign = v[99];
-            endfunction
-
             localparam int A_PACKED_TYPEDEF = a_packed_typedef(300);
-
-            localparam int A_WIDE_SIGN = a_wide_sign(-1);
         endmodule
     )";
 
     check_constant_function_values(test_pattern, {
-        {qualified_identifier("A_PACKED_TYPEDEF"), 440},
-        {qualified_identifier("A_WIDE_SIGN"), 1}
+        {qualified_identifier("A_PACKED_TYPEDEF"), 440}
+    });
+}
+
+TEST(parameter_extraction, constant_function_wide_argument_sign) {
+    // A negative actual is sign extended into an argument wider than 64 bits.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int a_wide_sign(input bit [99:0] v);
+                a_wide_sign = v[99];
+            endfunction
+
+            localparam int A_WIDE_SIGN = a_wide_sign(-1);
+
+            localparam int A_WIDE_UNSIGNED = a_wide_sign(64'hFFFF_FFFF_FFFF_FFFF);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("A_WIDE_SIGN"), 1},
+        {qualified_identifier("A_WIDE_UNSIGNED"), 0}
     });
 }
 

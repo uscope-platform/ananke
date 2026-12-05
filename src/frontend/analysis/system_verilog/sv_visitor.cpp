@@ -1040,6 +1040,9 @@ void sv_visitor::exitData_declaration(sv2017::Data_declarationContext *ctx) {
                 const std::string base_name = dt->package_or_class_scoped_path()->getText();
                 if (!base_name.empty() && type_engine.has_type(base_name))
                     base = type_engine.get_type(base_name);
+            } else if (dt && dt->data_type_primitive() && dt->data_type_primitive()->non_integer_type()) {
+                // A typedef of a real type keeps being real
+                base = Type_engine::create_primitive_type(dt->data_type_primitive()->non_integer_type()->getText());
             }
             route_resource_typedef(name, type_engine.stop_type_declaration(name, base));
         } else {

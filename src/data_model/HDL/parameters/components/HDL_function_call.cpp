@@ -82,10 +82,17 @@ void HDL_function_call::convert_to_target(resolved_parameter &value, const varia
 void HDL_function_call::truncate_to_target(resolved_parameter &value, const variable_target &target) {
     if (target.is_real || !target.exact_width || !value.is_integer()) return;
     auto result = value.get_integer();
-    // A narrow value always fits a target wider than its storage.
-    if (target.width > 64 && !result.is_wide()) return;
-    result = target.is_signed ? type_cast_engine::to_signed(result, target.width)
-                              : type_cast_engine::to_unsigned(result, target.width);
+    if (target.width > 64 && !result.is_wide()) {
+        // A narrow value fits a target wider than its storage, except that a
+        // negative one has to be sign extended into an unsigned target. An
+        // unsigned value of 64 bits only looks negative in its storage.
+        if (target.is_signed || result.get_value() >= 0 || (!result.get_signed() && result.get_size() >= 64)) return;
+        const auto all_ones = hdl_integer::width_mask(static_cast<int64_t>(target.width)).to_wide();
+        result.set_value(all_ones + wide_integer(result.get_value()) + 1);
+    } else {
+        result = target.is_signed ? type_cast_engine::to_signed(result, target.width)
+                                  : type_cast_engine::to_unsigned(result, target.width);
+    }
     result.set_size(static_cast<int64_t>(target.width));
     result.set_signed(target.is_signed);
     value = resolved_parameter(result);
@@ -116,6 +123,10 @@ void HDL_function_call::apply_member_assignment(
             else if (val->is_integer()) ctx[target] = resolved_parameter(val->get_integer().to_double());
             return;
         }
+        // The function name is also a variable the body can read back. After
+        // a write that does not give it a whole integer it reads as unknown.
+        if (val.has_value() && !index && val->is_integer()) ctx[target] = val.value();
+        else ctx.erase(target);
         if (!val.has_value()) {
             // return <struct-local>: the whole struct was never
             // entered as one value, but its per-field assigns live in
@@ -198,6 +209,7 @@ void HDL_function_call::apply_member_assignment(
             }
         }
     } else if (rt && rt->is<HDL_struct_type>() && target.get_instance().size() == 1 && target.get_instance().front() == fcn_name) {
+        ctx.erase(qualified_identifier(fcn_name));
         if (!val.has_value()) return;
         std::string field_name = target.get_name();
         const auto& members = rt->as<HDL_struct_type>().member;
@@ -511,12 +523,13 @@ parameter_deps_t HDL_function_call::get_dependencies() const {
     if (linked_) {
 
         const auto arg_names = linked_->get_arguments_names();
-        std::set<std::string> intra_roots(arg_names.begin(), arg_names.end());
+        std::set<std::string> function_scope_names(arg_names.begin(), arg_names.end());
+        function_scope_names.insert(function_name);
 
         for (const auto &local : linked_->get_local_variables()) {
-            if (local) intra_roots.insert(local->get_name());
+            if (local) function_scope_names.insert(local->get_name());
         }
-        collect_body_loop_vars(linked_->get_body(), intra_roots);
+        collect_body_loop_vars(linked_->get_body(), function_scope_names);
         const auto body_deps = linked_->get_dependencies();
         for (const auto &d : body_deps.data) {
             if (!d.get_package_prefix().empty()) {
@@ -525,7 +538,7 @@ parameter_deps_t HDL_function_call::get_dependencies() const {
             }
             const auto inst = d.get_instance();
             const std::string &root = inst.empty() ? d.get_name() : inst.front();
-            if (!intra_roots.contains(root)) retval.data.insert(d);
+            if (!function_scope_names.contains(root)) retval.data.insert(d);
         }
         retval.functions.insert(body_deps.functions.begin(), body_deps.functions.end());
         retval.types.insert(body_deps.types.begin(), body_deps.types.end());
@@ -633,6 +646,8 @@ bool HDL_function_call::walk_body(
                     if (key == loop_var) continue;
                     ctx[key] = val;
                 }
+                const qualified_identifier result_variable(fcn_name);
+                if (!loop_ctx.contains(result_variable)) ctx.erase(result_variable);
                 if (returned) return true;
             }
         } else if (auto while_loop = std::dynamic_pointer_cast<hdl_while_statement>(stmt)) {
@@ -872,7 +887,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     std::map<int64_t, int64_t> size_map;
     const bool real_result = returns_real(linked_->get_return_type());
     // Only the body may define the result, never a caller name that matches.
-    if (real_result) call_ctx.erase(qualified_identifier(function_name));
+    call_ctx.erase(qualified_identifier(function_name));
     walk_body(function_name, linked_->get_body(), call_ctx, value_map, size_map, linked_->get_return_type(), expected_type,
               local_widths, variable_targets);
 
