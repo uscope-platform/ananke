@@ -41,8 +41,7 @@ void Type_engine::open_composite_member() {    if (composite_type_stack.empty())
         auto [packed, unpacked] = r_factory.get_dimensions();
         if (pending_enum_base->is<HDL_simple_type>()) {
             auto &base = pending_enum_base->as<HDL_simple_type>();
-            base.set_packed_dimensions(packed);
-            base.set_unpacked_dimensions(unpacked);
+            base.append_dimensions(packed, unpacked);
         }
         // Assign unconditionally: a non-simple pending base is an external
         // (unresolvable typedef) reference, which must survive so the
@@ -196,10 +195,8 @@ std::shared_ptr<hdl_type> Type_engine::stop_type_declaration(
     // A null base (unresolvable or qualified name) keeps today's behavior.
     std::shared_ptr<hdl_type> result;
     if (base && base->is<HDL_simple_type>()) {
-        // NB: simple setters append; the copy already carries the base dims.
         auto fused = base->as<HDL_simple_type>();
-        fused.set_packed_dimensions(packed);
-        fused.set_unpacked_dimensions(unpacked);
+        fused.append_dimensions(packed, unpacked);
         result = std::make_shared<HDL_simple_type>(fused);
     } else if (base && base->is<HDL_struct_type>()) {
         auto fused = base->as<HDL_struct_type>();
@@ -310,8 +307,7 @@ std::shared_ptr<hdl_type> Type_engine::finalize_type() {
     if (current_type->is<HDL_simple_type>()) {
         auto result = current_type->as<HDL_simple_type>();
         auto [packed, unpacked] = r_factory.get_dimensions();
-        result.set_packed_dimensions(packed);
-        result.set_unpacked_dimensions(unpacked);
+        result.append_dimensions(packed, unpacked);
         r_factory.stop();
         r_factory.clear();
         return std::make_shared<HDL_simple_type>(result);

@@ -24,6 +24,7 @@
 #include <nlohmann/json.hpp>
 
 #include "data_model/HDL/types/resolved_type.hpp"
+#include "data_model/HDL/parameters/common/dimension.hpp"
 #include "data_model/HDL/parameters/common/resolved_parameter.hpp"
 #include "data_model/HDL/parameters/common/qualified_identifier.hpp"
 
@@ -85,6 +86,26 @@ public:
     // structured description of the declared (unevaluated) type, used for AST dumps
     [[nodiscard]] virtual nlohmann::json dump() const = 0;
     [[nodiscard]] virtual bool is_equal(const hdl_type &other) const = 0;
+
+    // Dimensions of the type, both lists outermost first
+    [[nodiscard]] const std::vector<dimension_t> &get_packed_dimensions() const { return packed_dimensions; }
+    [[nodiscard]] const std::vector<dimension_t> &get_unpacked_dimensions() const { return unpacked_dimensions; }
+    void set_packed_dimensions(const std::vector<dimension_t> &d) { packed_dimensions = d; }
+    void set_unpacked_dimensions(const std::vector<dimension_t> &d) { unpacked_dimensions = d; }
+
+    // Adds dimensions inside the ones the type already has
+    void append_dimensions(const std::vector<dimension_t> &packed, const std::vector<dimension_t> &unpacked) {
+        packed_dimensions.insert(packed_dimensions.end(), packed.begin(), packed.end());
+        unpacked_dimensions.insert(unpacked_dimensions.end(), unpacked.begin(), unpacked.end());
+    }
+
+protected:
+    [[nodiscard]] bool same_dimensions(const hdl_type &other) const {
+        return packed_dimensions == other.packed_dimensions && unpacked_dimensions == other.unpacked_dimensions;
+    }
+
+    std::vector<dimension_t> packed_dimensions;
+    std::vector<dimension_t> unpacked_dimensions;
 };
 
 #endif //ANANKE_HDL_TYPE_BASE_HPP

@@ -81,8 +81,7 @@ std::shared_ptr<hdl_type> make_type(const std::string &base, const std::vector<b
     std::vector<dimension_t> p, u;
     for (auto &b : packed) p.push_back(dimension_t{b.first, b.second, true});
     for (auto &b : unpacked) u.push_back(dimension_t{b.first, b.second, false});
-    t->set_packed_dimensions(p);
-    t->set_unpacked_dimensions(u);
+    t->append_dimensions(p, u);
     return t;
 }
 

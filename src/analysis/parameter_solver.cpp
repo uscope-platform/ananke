@@ -452,7 +452,7 @@ std::shared_ptr<hdl_type> with_fused_unpacked_dims(
         auto fused = def->as<HDL_simple_type>();
         auto unpacked = fused.get_unpacked_dimensions();
         unpacked.insert(unpacked.end(), dims.begin(), dims.end());
-        fused.set_unpacked_dimensions(unpacked);
+        fused.append_dimensions({}, unpacked);
         return std::make_shared<HDL_simple_type>(fused);
     }
     if (def->is<HDL_struct_type>()) {
@@ -544,7 +544,7 @@ void parameter_solver::propagate_types(std::shared_ptr<hdl_resource_statement> &
                             auto fused = type_def->as<HDL_simple_type>();
                             auto unpacked = fused.get_unpacked_dimensions();
                             unpacked.insert(unpacked.end(), ext_unpacked.begin(), ext_unpacked.end());
-                            fused.set_unpacked_dimensions(unpacked);
+                            fused.append_dimensions({}, unpacked);
                             param->set_type(std::make_shared<HDL_simple_type>(fused));
                         } else if (type_def->is<HDL_struct_type>()) {
                             auto fused = type_def->as<HDL_struct_type>();
@@ -763,8 +763,6 @@ std::shared_ptr<hdl_type> resolve_type_dims(
     if (!t) return t;
     if (t->is<HDL_simple_type>()) {
         auto copy = t->as<HDL_simple_type>();
-        // NOTE: setters append, so rebuild into a fresh object instead of
-        // clear-then-set on the copy.
         HDL_simple_type fresh;
         fresh.set_signed(copy.get_signed());
         fresh.set_real(copy.get_real());

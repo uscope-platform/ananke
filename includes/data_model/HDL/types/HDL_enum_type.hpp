@@ -49,9 +49,6 @@ public:
 
     [[nodiscard]] bool is_scalar() const override { return unpacked_dimensions.empty(); }
 
-    void set_unpacked_dimensions(const std::vector<dimension_t> &d) { unpacked_dimensions = d; }
-    [[nodiscard]] std::vector<dimension_t> get_unpacked_dimensions() const { return unpacked_dimensions; }
-
     parameter_deps_t get_dependencies() override;
 
     [[nodiscard]] std::string to_print() const override;
@@ -89,9 +86,6 @@ public:
     void serialize(Archive & ar) {
         ar(members, base_type, unpacked_dimensions);
     }
-
-private:
-    std::vector<dimension_t> unpacked_dimensions;
 };
 
 #endif //ANANKE_HDL_ENUM_TYPE_HPP

@@ -687,7 +687,7 @@ std::shared_ptr<Expression_base> sv_visitor::build_data_type_expression(sv2017::
             d.second_bound = exprs.size() > 1 ? sv_parsing_helpers::make_value(exprs[1]->getText()) : d.first_bound;
             packed_dims.push_back(d);
         }
-        if (!packed_dims.empty()) simple.set_packed_dimensions(packed_dims);
+        if (!packed_dims.empty()) simple.append_dimensions(packed_dims, {});
         base = std::make_shared<HDL_simple_type>(simple);
     }
     id_token->set_expression_type(base);
@@ -1250,7 +1250,6 @@ void sv_visitor::emit_module_signals(const std::vector<std::string> &names, sign
     // into one list. They only mean something for a lone declarator; with
     // several, per-name shapes cannot be told apart, so keep packed only.
     if (names.size() > 1 && t->is<HDL_simple_type>() && !t->as<HDL_simple_type>().get_unpacked_dimensions().empty()) {
-        // set_*_dimensions append, so rebuild the type instead of clearing it.
         const auto &full = t->as<HDL_simple_type>();
         auto packed_only = std::make_shared<HDL_simple_type>();
         packed_only->set_signed(full.get_signed());
@@ -2610,7 +2609,7 @@ void sv_visitor::exitAnsi_port_declaration(sv2017::Ansi_port_declarationContext 
                                     : d.first_bound;
                                 packed_dims.push_back(d);
                             }
-                            if (!packed_dims.empty()) simple.set_packed_dimensions(packed_dims);
+                            if (!packed_dims.empty()) simple.append_dimensions(packed_dims, {});
                             resolved = std::make_shared<HDL_simple_type>(simple);
                         }
                         if (resolved) port.type = resolved;

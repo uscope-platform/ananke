@@ -63,9 +63,6 @@ public:
     bool packed = false;
     std::vector<struct_member> member;
 
-    void set_unpacked_dimensions(const std::vector<dimension_t> &d) { unpacked_dimensions = d; }
-    [[nodiscard]] std::vector<dimension_t> get_unpacked_dimensions() const { return unpacked_dimensions; };
-
     [[nodiscard]] bool is_scalar() const override { return packed && unpacked_dimensions.empty(); }
 
     std::optional<resolved_type> evaluate_type(const std::map<qualified_identifier, resolved_parameter> &context) override;
@@ -119,9 +116,6 @@ public:
     void serialize( Archive & ar ) {
         ar(member, packed, unpacked_dimensions);
     }
-
-private:
-    std::vector<dimension_t> unpacked_dimensions;
 };
 
 

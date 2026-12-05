@@ -32,14 +32,6 @@ void HDL_simple_type::add_dimension(const dimension_t &d) {
     }
 }
 
-void HDL_simple_type::set_packed_dimensions(const std::vector<dimension_t> &d) {
-    packed_dimensions.insert(packed_dimensions.end(), d.begin(), d.end());
-}
-
-void HDL_simple_type::set_unpacked_dimensions(const std::vector<dimension_t> &d) {
-    unpacked_dimensions.insert(unpacked_dimensions.end(), d.begin(), d.end());
-}
-
 parameter_deps_t HDL_simple_type::get_dependencies() {
     parameter_deps_t result;
     for (auto &dim:unpacked_dimensions) {
