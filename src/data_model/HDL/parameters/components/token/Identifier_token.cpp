@@ -104,15 +104,14 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
         }
         if (!current.has_value()) return std::unexpected{wrong_type};
         if (has_range()) {
-            // `[msb:lsb]` read: slice the resolved bits. to_wide()
-            // zero-extends narrow values, so the pattern bits read true for
+            // `[msb:lsb]` read: slice the resolved bits, which read true for
             // negatives as well; anything non-integral here is user error.
             if (!current->is_integer()) return std::unexpected{wrong_type};
             auto bounds = solve_range(context);
             if (!bounds.has_value()) return std::unexpected{bounds.error()};
             const auto [hi, lo] = bounds.value();
             int64_t width = hi - lo + 1;
-            wide_integer slice = (current->get_integer().to_wide() >> lo) &
+            wide_integer slice = (current->get_integer().bits(hi + 1) >> lo) &
                                  hdl_integer::width_mask(width).to_wide();
             hdl_integer result;
             result.set_value(slice);

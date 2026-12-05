@@ -181,7 +181,7 @@ hdl_integer hdl_integer::operator>>(const hdl_integer &o) const {
     if (shift < 0 || shift >= MAX_BIT_WIDTH) return hdl_integer(0);
     hdl_integer res;
     if (is_wide() || shift >= 64) {
-        res.set_value(to_wide() >> static_cast<int>(shift));
+        res.set_value(signed_value(*this) >> static_cast<int>(shift));
     } else {
         res.set_value(static_cast<uint64_t>(get_value() >> shift));
     }

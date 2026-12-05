@@ -254,7 +254,9 @@ std::pair<resolved_parameter, int64_t> Numeric_token::parse_integer_digits(const
         if (ec != std::errc() || ptr != digits.data() + digits.size())
             return {0, 0};
         hdl_integer ret;
-        ret.set_value(value);
+        // Values using the 64th bit switch to the wide type here, or they would read as negative
+        if (value > static_cast<uint64_t>(INT64_MAX)) ret.set_value(wide_integer(value));
+        else ret.set_value(value);
         return finalize_integer(ret, explicit_size, is_signed);
     }
 }

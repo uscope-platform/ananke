@@ -83,17 +83,8 @@ void HDL_function_call::convert_to_target(resolved_parameter &value, const varia
 void HDL_function_call::truncate_to_target(resolved_parameter &value, const variable_target &target) {
     if (target.is_real || !target.exact_width || !value.is_integer()) return;
     auto result = value.get_integer();
-    if (target.width > 64 && !result.is_wide()) {
-        // A narrow value fits a target wider than its storage, except that a
-        // negative one has to be sign extended into an unsigned target. An
-        // unsigned value of 64 bits only looks negative in its storage.
-        if (target.is_signed || result.get_value() >= 0 || (!result.get_signed() && result.get_size() >= 64)) return;
-        const auto all_ones = hdl_integer::width_mask(static_cast<int64_t>(target.width)).to_wide();
-        result.set_value(all_ones + wide_integer(result.get_value()) + 1);
-    } else {
-        result = target.is_signed ? type_cast_engine::to_signed(result, target.width)
-                                  : type_cast_engine::to_unsigned(result, target.width);
-    }
+    result = target.is_signed ? type_cast_engine::to_signed(result, target.width)
+                              : type_cast_engine::to_unsigned(result, target.width);
     result.set_size(static_cast<int64_t>(target.width));
     result.set_signed(target.is_signed);
     value = resolved_parameter(result);

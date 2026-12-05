@@ -80,6 +80,12 @@ public:
     }
     [[nodiscard]] bool is_wide() const { return std::holds_alternative<wide_integer>(content); }
 
+    // The bits of the value, for reading at least `width` of them: beyond 64
+    // bits a negative value is sign extended.
+    [[nodiscard]] wide_integer bits(int64_t width) const {
+        return width > 64 ? signed_value(*this) : to_wide();
+    }
+
     void set_size(const int64_t s);
     void set_value(const uint64_t v);
     void set_value(const wide_integer v);
@@ -98,7 +104,7 @@ public:
     // yields 0; widths up to MAX_BIT_WIDTH mask exactly.
     [[nodiscard]] hdl_integer truncate_to(int64_t width) const {
         hdl_integer result;
-        wide_integer masked = to_wide() & width_mask(width).to_wide();
+        wide_integer masked = bits(width) & width_mask(width).to_wide();
         result.set_value(masked);
         result.set_signed(signedness);
         return result;
@@ -109,7 +115,7 @@ public:
         if (width <= 0) return hdl_integer(0);
         if (width >= MAX_BIT_WIDTH) return *this;
         wide_integer mask = width_mask(width).to_wide();
-        wide_integer wide = to_wide() & mask;
+        wide_integer wide = bits(width) & mask;
         if ((wide & (wide_integer(1) << (width - 1))) != 0)
             wide |= ~mask;
         hdl_integer result;
@@ -119,8 +125,13 @@ public:
     }
 
     [[nodiscard]] int64_t get_value() const {
-        if (std::holds_alternative<wide_integer>(content))
-            return static_cast<int64_t>(std::get<wide_integer>(content));
+        if (std::holds_alternative<wide_integer>(content)) {
+            const auto &value = std::get<wide_integer>(content);
+            // An unsigned 64 bit value keeps its bit pattern instead of saturating
+            if (value >= 0 && value <= wide_integer(UINT64_MAX))
+                return static_cast<int64_t>(static_cast<uint64_t>(value));
+            return static_cast<int64_t>(value);
+        }
         return std::get<int64_t>(content);
     }
 

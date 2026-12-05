@@ -102,6 +102,14 @@ std::expected<resolved_parameter, solver_errors> HDL_parameter::cast_result(
     ) {
     auto t = type->as<HDL_simple_type>();
     if (in.is_integer()) {
+        // An unsigned value using the 64th bit takes the sign of a signed parameter
+        if (t.get_signed() && in.get_integer().is_wide() && sizes.has_value() && !sizes->packed_sizes.empty()
+            && packed_width(*sizes) == 64) {
+            auto val = in.get_integer().sign_extend(64);
+            val.set_signed(true);
+            val.set_size(64);
+            return val;
+        }
         if (t.get_signed() && !in.get_integer().get_signed()) {
             if (sizes.has_value() && !sizes->packed_sizes.empty() && packed_width(*sizes) == 32) {
                 uint32_t truncated_val = in.get_integer().get_value() & 0xFFFFFFFF;
@@ -110,7 +118,13 @@ std::expected<resolved_parameter, solver_errors> HDL_parameter::cast_result(
         }
         if (sizes.has_value() && !sizes->packed_sizes.empty()) {
             auto val = in.get_integer();
-            val.set_size(packed_width(*sizes));
+            const auto width = packed_width(*sizes);
+            // Beyond 64 bits a negative value fills the whole of an unsigned parameter
+            if (width > 64 && !t.get_signed() && !val.is_wide() && val.get_value() < 0) {
+                val = val.truncate_to(static_cast<int64_t>(width));
+                val.set_signed(false);
+            }
+            val.set_size(width);
             return val;
         }
     }

@@ -4310,6 +4310,79 @@ TEST(parameter_extraction, constant_function_argument_matching) {
     });
 }
 
+TEST(parameter_extraction, negative_values_wider_than_64_bits) {
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int top_bit(input bit signed [99:0] v);
+                top_bit = v[99];
+            endfunction
+
+            function automatic int local_top_bit();
+                bit signed [99:0] a;
+                a = -1;
+                local_top_bit = a[99];
+            endfunction
+
+            function automatic int unsigned_top_bit(input bit [99:0] v);
+                unsigned_top_bit = v[99] * 10 + v[63];
+            endfunction
+
+            localparam bit signed [99:0] SP = -1;
+            localparam bit [99:0] UP = -1;
+
+            localparam int ARG_WIDE = top_bit(-1);
+            localparam int LOCAL_WIDE = local_top_bit();
+            localparam int PARAM_BIT = SP[99];
+            localparam int PARAM_BIT_64 = SP[64];
+            localparam int SIGNED_RANGE = SP[99:96];
+            localparam int SIGNED_SHIFT = SP >> 96;
+            localparam int UNSIGNED_BIT = UP[99];
+            localparam int UNSIGNED_RANGE = UP[99:96];
+            localparam int ARG_64_BIT_UNSIGNED = unsigned_top_bit(64'hFFFF_FFFF_FFFF_FFFF);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("ARG_WIDE"), 1},
+        {qualified_identifier("LOCAL_WIDE"), 1},
+        {qualified_identifier("PARAM_BIT"), 1},
+        {qualified_identifier("PARAM_BIT_64"), 1},
+        {qualified_identifier("SIGNED_RANGE"), 15},
+        {qualified_identifier("SIGNED_SHIFT"), 15},
+        {qualified_identifier("UNSIGNED_BIT"), 1},
+        {qualified_identifier("UNSIGNED_RANGE"), 15},
+        {qualified_identifier("ARG_64_BIT_UNSIGNED"), 1}
+    });
+}
+
+TEST(parameter_extraction, unsigned_64_bit_values) {
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam longint unsigned BIG = 64'hFFFF_FFFF_0000_0005;
+
+            localparam int TO_INT = BIG;
+            localparam int LITERAL_TO_INT = 64'hFFFF_FFFF_0000_0007;
+            localparam longint TO_LONGINT = 64'hFFFF_FFFF_FFFF_FFFE;
+            localparam int LOW_HALF = BIG & 64'hFFFF;
+            localparam int TOP = BIG[63];
+            localparam int CAST_INT = int'(BIG);
+            localparam int MODULO = BIG % 64'd10;
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("TO_INT"), 5},
+        {qualified_identifier("LITERAL_TO_INT"), 7},
+        {qualified_identifier("TO_LONGINT"), -2},
+        {qualified_identifier("LOW_HALF"), 5},
+        {qualified_identifier("TOP"), 1},
+        {qualified_identifier("CAST_INT"), 5},
+        {qualified_identifier("MODULO"), 5}
+    });
+}
+
 TEST(parameter_extraction, constant_function_struct_argument) {
     // An integer passed to a packed struct argument is readable through its members.
     auto test_pattern = R"(
