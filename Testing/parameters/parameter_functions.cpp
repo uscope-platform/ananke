@@ -4453,6 +4453,21 @@ TEST(parameter_extraction, constant_function_builtin_typedef) {
             typedef byte byte_t;
             typedef bit one_t;
             typedef int int_t;
+            typedef logic signed [7:0] s8_t;
+            typedef byte unsigned ubyte_t;
+            typedef int unsigned uint_t;
+
+            function automatic int signed_vector(input s8_t v);
+                signed_vector = v;
+            endfunction
+
+            function automatic int unsigned_byte(input ubyte_t v);
+                unsigned_byte = v;
+            endfunction
+
+            function automatic longint unsigned_int(input uint_t v);
+                unsigned_int = v;
+            endfunction
 
             function automatic int byte_dims(input byte_t [1:0] v);
                 byte_dims = v;
@@ -4481,6 +4496,9 @@ TEST(parameter_extraction, constant_function_builtin_typedef) {
             localparam int BYTE_ARG = byte_arg(200);
             localparam int BYTE_LOCAL = byte_local();
             localparam int INT_ARG = int_arg(64'h1_0000_0005);
+            localparam int SIGNED_VECTOR = signed_vector(200);
+            localparam int UNSIGNED_BYTE = unsigned_byte(300);
+            localparam longint UNSIGNED_INT = unsigned_int(-1);
         endmodule
     )";
 
@@ -4489,7 +4507,10 @@ TEST(parameter_extraction, constant_function_builtin_typedef) {
         {qualified_identifier("BIT_DIMS"), 12},
         {qualified_identifier("BYTE_ARG"), -56},
         {qualified_identifier("BYTE_LOCAL"), -56},
-        {qualified_identifier("INT_ARG"), 5}
+        {qualified_identifier("INT_ARG"), 5},
+        {qualified_identifier("SIGNED_VECTOR"), -56},
+        {qualified_identifier("UNSIGNED_BYTE"), 44},
+        {qualified_identifier("UNSIGNED_INT"), hdl_integer(4294967295)}
     });
 }
 

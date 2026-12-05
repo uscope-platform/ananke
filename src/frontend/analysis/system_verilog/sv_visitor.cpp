@@ -400,13 +400,15 @@ void sv_visitor::exitName_of_instance(sv2017::Name_of_instanceContext *ctx) {
 bool sv_visitor::start_argument_type(sv2017::Data_type_or_implicitContext *dti) {
     // Only types whose width is fully known are recorded, as the actuals are
     // truncated to it: not an unknown type name (it would look like a single
-    // bit). Dimensions can only be added to a type name that has its own.
+    // bit). Dimensions can only be added to a simple type.
     if (auto *dt = dti->data_type()) {
         auto *path = dt->package_or_class_scoped_path();
         bool known_name = path && type_engine.has_type(path->getText());
         if (known_name && !dt->variable_dimension().empty()) {
             const auto base = type_engine.get_type(path->getText());
-            known_name = base->is<HDL_simple_type>() && !base->as<HDL_simple_type>().get_packed_dimensions().empty();
+            known_name = base->is<HDL_simple_type>() &&
+                (!base->as<HDL_simple_type>().get_packed_dimensions().empty() ||
+                 !base->as<HDL_simple_type>().get_type_name().empty());
         }
         if (!dt->data_type_primitive() && !known_name) return false;
     }
@@ -1107,9 +1109,15 @@ void sv_visitor::exitData_declaration(sv2017::Data_declarationContext *ctx) {
                 const std::string base_name = dt->package_or_class_scoped_path()->getText();
                 if (!base_name.empty() && type_engine.has_type(base_name))
                     base = type_engine.get_type(base_name);
-            } else if (dt && dt->data_type_primitive() && dt->data_type_primitive()->non_integer_type()) {
-                // A typedef of a real type keeps being real
-                base = Type_engine::create_primitive_type(dt->data_type_primitive()->non_integer_type()->getText());
+            } else if (dt && dt->data_type_primitive()) {
+                // A typedef of a built in type keeps its kind, width and sign
+                base = resolve_atom_type(dt->data_type_primitive());
+                auto &simple = base->as<HDL_simple_type>();
+                // byte has no dimension of its own, which dimensions added to the new name would need
+                if (simple.get_type_name() == "byte")
+                    simple.set_packed_dimensions({
+                        {std::make_shared<Numeric_token>("7"), std::make_shared<Numeric_token>("0"), true}
+                    });
             }
             route_resource_typedef(name, type_engine.stop_type_declaration(name, base));
         } else {
