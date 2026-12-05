@@ -2935,7 +2935,15 @@ void sv_visitor::enterVariable_dimension(sv2017::Variable_dimensionContext *ctx)
     } else if (dynamic_cast<sv2017::Enum_base_typeContext *>(ctx->parent)) {
         packed_ctx = true;
     }
-    if (!packed_ctx) type_engine.close_packed_dimensions();
+    if (packed_ctx) return;
+    type_engine.close_packed_dimensions();
+    // A lone name parses as the key type of an associative array. When it is no known type it is most
+    // likely the size of `[N]`, which gets lost
+    if (auto *key = ctx->data_type(); type_engine.is_ranging() && key && key->package_or_class_scoped_path() &&
+        !type_engine.has_type(key->package_or_class_scoped_path()->getText())) {
+        spdlog::warn("{}:{}: array size '{}' is not supported when written as a single name, the dimension is ignored",
+                     current_file, ctx->getStart()->getLine(), ctx->getText());
+    }
 }
 
 

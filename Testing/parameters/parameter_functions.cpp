@@ -4515,21 +4515,174 @@ TEST(parameter_extraction, constant_function_builtin_typedef) {
 }
 
 TEST(parameter_extraction, constant_function_result_bit_write) {
-    // The result keeps its bits when read back after a single bit write. Expected value is the one Verilator gives.
+    // Writing bits or elements of a packed variable keeps the rest of it. Expected values are the ones Verilator gives.
     auto test_pattern = R"(
         module test_mod;
-            function automatic bit [7:0] partial_read();
-                partial_read = 0;
-                partial_read[2] = 1;
-                partial_read = partial_read + 1;
+            function automatic bit [7:0] bit_then_read();
+                bit_then_read = 0;
+                bit_then_read[2] = 1;
+                bit_then_read = bit_then_read + 1;
             endfunction
 
-            localparam int PARTIAL_READ = partial_read();
+            function automatic bit [7:0] bit_only();
+                bit_only = 0;
+                bit_only[2] = 1;
+            endfunction
+
+            function automatic bit [7:0] bit_over_value();
+                bit_over_value = 8'hF0;
+                bit_over_value[0] = 1;
+            endfunction
+
+            function automatic bit [7:0] bit_without_init();
+                bit_without_init[3] = 1;
+            endfunction
+
+            function automatic bit [0:7] ascending_bit();
+                ascending_bit = 0;
+                ascending_bit[0] = 1;
+            endfunction
+
+            function automatic bit [7:0] part_then_read();
+                part_then_read = 0;
+                part_then_read[3:0] = 5;
+                part_then_read = part_then_read + 1;
+            endfunction
+
+            function automatic int local_bit();
+                bit [7:0] a;
+                a = 0;
+                a[2] = 1;
+                a = a + 1;
+                local_bit = a;
+            endfunction
+
+            function automatic int local_part();
+                bit [7:0] a;
+                a = 8'hF0;
+                a[3:0] = 5;
+                local_part = a;
+            endfunction
+
+            function automatic bit [1:0][7:0] element_write();
+                element_write = 0;
+                element_write[1] = 8'h12;
+                element_write = element_write + 1;
+            endfunction
+
+            function automatic int element_read_back();
+                bit [1:0][7:0] a;
+                a = 0;
+                a[1] = 8'h12;
+                element_read_back = a[1];
+            endfunction
+
+            function automatic int ascending_read_back();
+                bit [0:7] a;
+                a = 0;
+                a[0] = 1;
+                ascending_read_back = a[0] * 10 + a[7];
+            endfunction
+
+            function automatic int bit_read_back();
+                bit [7:0] a;
+                a[6] = 1;
+                bit_read_back = a[6] * 10 + a[0];
+            endfunction
+
+            function automatic int signed_bit();
+                byte a;
+                a = 0;
+                a[7] = 1;
+                signed_bit = a;
+            endfunction
+
+            function automatic bit [7:0] loop_bits();
+                for (int i = 0; i < 8; i++) loop_bits[i] = i[0];
+                loop_bits = loop_bits + 1;
+            endfunction
+
+            function automatic bit [3:0] out_of_range();
+                int i;
+                i = 6;
+                out_of_range = 4'h5;
+                out_of_range[i] = 1;
+            endfunction
+
+            localparam int ELEMENT_READ_BACK = element_read_back();
+            localparam int ASCENDING_READ_BACK = ascending_read_back();
+            localparam int BIT_READ_BACK = bit_read_back();
+            localparam int SIGNED_BIT = signed_bit();
+            localparam int LOOP_BITS = loop_bits();
+            localparam int OUT_OF_RANGE = out_of_range();
+            localparam int BIT_THEN_READ = bit_then_read();
+            localparam int BIT_ONLY = bit_only();
+            localparam int BIT_OVER_VALUE = bit_over_value();
+            localparam int BIT_WITHOUT_INIT = bit_without_init();
+            localparam int ASCENDING_BIT = ascending_bit();
+            localparam int PART_THEN_READ = part_then_read();
+            localparam int LOCAL_BIT = local_bit();
+            localparam int LOCAL_PART = local_part();
+            localparam int ELEMENT_WRITE = element_write();
         endmodule
     )";
 
     check_constant_function_values(test_pattern, {
-        {qualified_identifier("PARTIAL_READ"), 5}
+        {qualified_identifier("BIT_THEN_READ"), 5},
+        {qualified_identifier("BIT_ONLY"), 4},
+        {qualified_identifier("BIT_OVER_VALUE"), 241},
+        {qualified_identifier("BIT_WITHOUT_INIT"), 8},
+        {qualified_identifier("ASCENDING_BIT"), 128},
+        {qualified_identifier("PART_THEN_READ"), 6},
+        {qualified_identifier("LOCAL_BIT"), 5},
+        {qualified_identifier("LOCAL_PART"), 245},
+        {qualified_identifier("ELEMENT_WRITE"), 4609},
+        {qualified_identifier("ELEMENT_READ_BACK"), 18},
+        {qualified_identifier("ASCENDING_READ_BACK"), 10},
+        {qualified_identifier("BIT_READ_BACK"), 10},
+        {qualified_identifier("SIGNED_BIT"), -128},
+        {qualified_identifier("LOOP_BITS"), 171},
+        {qualified_identifier("OUT_OF_RANGE"), 5}
+    });
+}
+
+TEST(parameter_extraction, constant_function_unsized_array_write) {
+    // Arrays declared with `[N]` stay arrays when an element is written. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam N = 4;
+            typedef bit [7:0] list_t [N];
+
+            function automatic int typedef_array();
+                list_t a;
+                a[1] = 300;
+                a[2] = 9;
+                typedef_array = a[1] * 100 + a[2];
+            endfunction
+
+            function automatic int local_array();
+                int a [N];
+                a[3] = 100;
+                a[0] = 5;
+                local_array = a[3] + a[0];
+            endfunction
+
+            function automatic int local_vector_array();
+                bit [7:0] a [N];
+                a[1] = 300;
+                local_vector_array = a[1];
+            endfunction
+
+            localparam int TYPEDEF_ARRAY = typedef_array();
+            localparam int LOCAL_ARRAY = local_array();
+            localparam int LOCAL_VECTOR_ARRAY = local_vector_array();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("TYPEDEF_ARRAY"), 4409},
+        {qualified_identifier("LOCAL_ARRAY"), 105},
+        {qualified_identifier("LOCAL_VECTOR_ARRAY"), 44}
     });
 }
 
