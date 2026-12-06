@@ -38,8 +38,6 @@ public:
           type(other.type),
           raw_value(std::move(other.raw_value)),
           solved_value(std::move(other.solved_value)),
-          return_unpacked_range_left(std::move(other.return_unpacked_range_left)),
-          return_unpacked_range_right(std::move(other.return_unpacked_range_right)),
           is_type_param(other.is_type_param){
     }
     HDL_parameter & operator=(const HDL_parameter &other) {
@@ -49,8 +47,6 @@ public:
         type = other.type;
         raw_value = other.raw_value;
         solved_value = other.solved_value;
-        return_unpacked_range_left = other.return_unpacked_range_left;
-        return_unpacked_range_right = other.return_unpacked_range_right;
         is_type_param = other.is_type_param;
         return *this;
     }
@@ -62,8 +58,6 @@ public:
         type = std::move(other.type);
         raw_value = std::move(other.raw_value);
         solved_value = std::move(other.solved_value);
-        return_unpacked_range_left = std::move(other.return_unpacked_range_left);
-        return_unpacked_range_right = std::move(other.return_unpacked_range_right);
         is_type_param = other.is_type_param;
         return *this;
     }
@@ -139,8 +133,6 @@ private:
     std::shared_ptr<Expression_base> raw_value;
     std::optional<resolved_parameter> solved_value;
 
-    std::shared_ptr<Expression_base> return_unpacked_range_left;
-    std::shared_ptr<Expression_base> return_unpacked_range_right;
 
 };
 

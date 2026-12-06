@@ -40,7 +40,6 @@ struct resolved_type {
     std::vector<struct_member_resolved_type> struct_sizes;
     bool packed_struct = false;
     bool is_real = false;
-    std::optional<bool> return_unpacked_ascending;
 };
 
 inline uint64_t packed_width(const std::vector<uint64_t> &sizes) {

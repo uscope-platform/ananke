@@ -38,13 +38,6 @@ std::shared_ptr<hdl_class_statement> HDL_classes_factory::get_class() {
         auto type_it = typedefs.find(it->second);
         if (type_it != typedefs.end()) {
             function->set_return_type(type_it->second);
-            if (type_it->second->is<HDL_simple_type>()) {
-                auto& simple = type_it->second->as<HDL_simple_type>();
-                auto udims = simple.get_unpacked_dimensions();
-                if (!udims.empty()) {
-                    function->set_return_unpacked_bounds(udims[0].first_bound, udims[0].second_bound);
-                }
-            }
         } else if (auto sep = it->second.find("::"); sep != std::string::npos) {
             qualified_identifier ext_qi(it->second.substr(sep + 2));
             ext_qi.set_package_prefix({it->second.substr(0, sep)});

@@ -57,13 +57,6 @@ std::shared_ptr<hdl_resource_statement> HDL_modules_factory::get_module() {
         auto type_it = typedefs.find(it->second);
         if (type_it != typedefs.end()) {
             function->set_return_type(type_it->second);
-            if (type_it->second->is<HDL_simple_type>()) {
-                auto& simple = type_it->second->as<HDL_simple_type>();
-                auto udims = simple.get_unpacked_dimensions();
-                if (!udims.empty()) {
-                    function->set_return_unpacked_bounds(udims[0].first_bound, udims[0].second_bound);
-                }
-            }
         } else if (auto sep = it->second.find("::"); sep != std::string::npos) {
             // Package-qualified return type from another package: keep it as
             // an external reference instead of dropping it, so later passes

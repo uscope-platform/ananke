@@ -78,16 +78,6 @@ public:
     void set_return_type(const std::shared_ptr<hdl_type> &t) { return_type = t; }
     std::shared_ptr<hdl_type> get_return_type() const { return return_type; }
 
-    void set_return_unpacked_bounds(
-        const std::shared_ptr<Expression_base> &left,
-        const std::shared_ptr<Expression_base> &right
-    ) {
-        return_unpacked_range_left = left;
-        return_unpacked_range_right = right;
-    }
-    std::shared_ptr<Expression_base> get_return_unpacked_range_left() const { return return_unpacked_range_left; }
-    std::shared_ptr<Expression_base> get_return_unpacked_range_right() const { return return_unpacked_range_right; }
-
     template<class Archive>
     void serialize( Archive & ar ) {
         ar(name, argument_names, argument_types, argument_defaults, return_type, body, local_variables, language);
@@ -102,8 +92,6 @@ private:
     std::map<std::string, std::shared_ptr<hdl_type>> argument_types;
     std::map<std::string, std::shared_ptr<Expression_base>> argument_defaults;
     std::shared_ptr<hdl_type> return_type;
-    std::shared_ptr<Expression_base> return_unpacked_range_left;
-    std::shared_ptr<Expression_base> return_unpacked_range_right;
 
     std::vector<std::shared_ptr<hdl_statement_base>> body;
     std::vector<std::shared_ptr<HDL_parameter>> local_variables;

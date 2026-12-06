@@ -33,8 +33,6 @@ HDL_parameter::HDL_parameter(const HDL_parameter &c) {
     is_type_param = c.is_type_param;
 
     raw_value = c.raw_value;
-    return_unpacked_range_left = c.return_unpacked_range_left;
-    return_unpacked_range_right = c.return_unpacked_range_right;
 }
 
 
@@ -79,13 +77,6 @@ std::expected<resolved_parameter, solver_errors>  HDL_parameter::evaluate(const 
         container_size = type->evaluate_type(context);
     }
     if (!container_size) return std::unexpected{missing_value};
-    if (return_unpacked_range_left && return_unpacked_range_right) {
-        auto lower = return_unpacked_range_left->evaluate(context);
-        auto upper = return_unpacked_range_right->evaluate(context);
-        if (lower && upper && lower->is_integer() && upper->is_integer()) {
-            container_size->return_unpacked_ascending = lower->get_integer() < upper->get_integer();
-        }
-    }
     // Single-phase evaluation: the container type travels alongside the
     // context. Nodes derive per-site sizing locally from it.
     auto val = raw_value->evaluate(context, container_size);
@@ -157,12 +148,6 @@ std::expected<resolved_parameter, solver_errors> HDL_parameter::cast_result(
 
 void HDL_parameter::propagate_function(const hdl_function_def_ptr &def) {
     if (def && raw_value) raw_value->propagate_function(def);
-    if (!def) return;
-    auto call = std::dynamic_pointer_cast<HDL_function_call>(raw_value);
-    if (call && call->get_name() == def->get_name()) {
-        return_unpacked_range_left = def->get_return_unpacked_range_left();
-        return_unpacked_range_right = def->get_return_unpacked_range_right();
-    }
 }
 
 HDL_parameter::operator std::string() {
