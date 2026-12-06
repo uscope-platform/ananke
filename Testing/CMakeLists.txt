@@ -6,7 +6,7 @@ include(FetchContent)
 FetchContent_Populate(
         test_data
         GIT_REPOSITORY https://github.com/uscope-platform/uscope_hdl.git
-        GIT_TAG        cdb0a6fb17eb1d7b97b70a44404f2d32d8afb8c4
+        GIT_TAG        ee862bb9b1f08860ca52eb3156d2695b2a85f914
         SOURCE_DIR ${TESTDATA_DIR}
 )
 
