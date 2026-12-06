@@ -614,3 +614,109 @@ TEST(type_parameter_extraction, value_typed_by_type_parameter_keyed_literal_arra
     EXPECT_EQ(values[4]["value"], 0);
     EXPECT_EQ(values[5]["value"], 0);
 }
+
+// a struct literal that is only a default fills every member of the struct the instance overrides the type with,
+// array members element by element
+TEST(type_parameter_extraction, value_typed_by_type_parameter_default_only_literal) {
+    auto test_pattern = R"(
+        module child #(
+            parameter type T,
+            parameter T X = '{default: 0}
+        )();
+        endmodule
+
+        module parent ();
+            typedef struct { logic [7:0] a; logic [7:0] b; logic [7:0] t; logic [7:0] d [3]; } s_t;
+            child #(.T(s_t)) inst();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast_v2 = b2.build_ast(std::vector<std::string>({"parent"}))[0];
+
+    auto x = ast_v2->get_dependencies()[0]->find_value_parameter("X");
+    ASSERT_NE(x, nullptr);
+    // a, b, t and the three elements of d
+    auto dump = x->dump();
+    ASSERT_EQ(dump["type"], "array_parameter");
+    EXPECT_EQ(dump["value"][0][0].size(), 6u);
+}
+
+// the width of a struct counts members whose type is a packed struct from a package
+TEST(type_parameter_extraction, bits_of_struct_with_package_struct_members) {
+    auto test_pattern = R"(
+        package pk;
+            typedef struct packed { logic [15:0] low; logic [15:0] high; } pair_t;
+            typedef struct packed { pair_t slow; pair_t fast; } comparators_t;
+        endpackage
+
+        module child #(
+            parameter type T,
+            parameter WORDS = $bits(T) / 32
+        )();
+        endmodule
+
+        module parent ();
+            typedef struct {
+                pk::comparators_t comparators;
+                pk::pair_t calibration [4];
+                reg [31:0] tap_data;
+            } s_t;
+            child #(.T(s_t)) inst();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast_v2 = b2.build_ast(std::vector<std::string>({"parent"}))[0];
+
+    auto words = ast_v2->get_dependencies()[0]->find_value_parameter("WORDS");
+    ASSERT_NE(words, nullptr);
+    // comparators 64 bits, calibration 4 x 32, tap_data 32: 224 bits
+    EXPECT_EQ(words->get_numeric_value().value().get_value(), 7);
+}
+
+// a literal for a package struct member keeps the full width of the member
+TEST(type_parameter_extraction, value_typed_by_type_parameter_package_struct_member_literal) {
+    auto test_pattern = R"(
+        package pk;
+            typedef struct packed { logic [15:0] low; logic [15:0] high; } pair_t;
+            typedef struct packed { pair_t slow; pair_t fast; } comparators_t;
+        endpackage
+
+        module child #(
+            parameter type T,
+            parameter T X = '{comparators: '{slow: '{low: 16'h7fff, high: 16'h8000}, default: 0}, default: 0}
+        )();
+        endmodule
+
+        module parent ();
+            typedef struct { pk::comparators_t comparators; reg [31:0] tap_data; } s_t;
+            child #(.T(s_t)) inst();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast_v2 = b2.build_ast(std::vector<std::string>({"parent"}))[0];
+
+    auto x = ast_v2->get_dependencies()[0]->find_value_parameter("X");
+    ASSERT_NE(x, nullptr);
+    auto dump = x->dump();
+    ASSERT_EQ(dump["type"], "array_parameter");
+    auto &values = dump["value"][0][0];
+    ASSERT_EQ(values.size(), 2u);
+    // comparators is 64 bits: slow = {low = 0x7fff, high = 0x8000} in the upper half (low is declared first, so it is the most significant)
+    EXPECT_EQ(values[0]["value"], 0x7fff800000000000);
+    EXPECT_EQ(values[1]["value"], 0);
+}
