@@ -542,3 +542,38 @@ TEST(type_parameter_extraction, value_typed_by_type_parameter_without_default_ne
     EXPECT_EQ(values[0]["value"], 3584);
     EXPECT_EQ(values[1]["value"], 1);
 }
+
+// a keyed struct literal for a parameter declared with a type parameter is put in the member order of the type the
+// instance overrides it with, the keys are not dropped
+TEST(type_parameter_extraction, value_typed_by_type_parameter_keyed_literal_member_order) {
+    auto test_pattern = R"(
+        module child #(
+            parameter type T,
+            parameter T X = '{t: 1, default: 0}
+        )();
+        endmodule
+
+        module parent ();
+            typedef struct { logic [7:0] a; logic [7:0] b; logic [7:0] t; } s_t;
+            child #(.T(s_t)) inst();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast_v2 = b2.build_ast(std::vector<std::string>({"parent"}))[0];
+
+    auto x = ast_v2->get_dependencies()[0]->find_value_parameter("X");
+    ASSERT_NE(x, nullptr);
+    // a = 0, b = 0, t = 1
+    auto dump = x->dump();
+    ASSERT_EQ(dump["type"], "array_parameter");
+    auto &values = dump["value"][0][0];
+    ASSERT_EQ(values.size(), 3u);
+    EXPECT_EQ(values[0]["value"], 0);
+    EXPECT_EQ(values[1]["value"], 0);
+    EXPECT_EQ(values[2]["value"], 1);
+}

@@ -183,6 +183,8 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::process_par
             if (it != type_ctx.end() && it->second) {
                 param->set_type(with_use_site_dims(it->second, ext));
                 type_map[qualified_identifier(param->get_name())] = param->get_type();
+                // propagate_types could not order keyed struct literals, the struct was not known then
+                remap_keyed_literals(param->get_expression(), param->get_type());
             }
         }
 
