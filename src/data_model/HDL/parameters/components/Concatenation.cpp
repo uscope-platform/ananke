@@ -488,6 +488,16 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
         if(result.value().is_int_array()) {
             const auto values = result.value().get_int_array();
             if (values.empty()) return std::unexpected{missing_arguments};
+            // for an unpacked struct the default fills every member, an array member element by element
+            if (!cur.fields_sizes.empty() && !cur.packing) {
+                uint64_t elements = 0;
+                for (const auto &member : cur.fields_sizes) {
+                    uint64_t count = 1;
+                    for (auto n : member.unpacked_sizes) count *= n;
+                    elements += count;
+                }
+                dims = {elements};
+            }
             result = resolved_parameter(array_value<hdl_integer>::zero_based(dims, values.elements().front()));
             apply_container_bounds(result, expected_type);
             return result;
