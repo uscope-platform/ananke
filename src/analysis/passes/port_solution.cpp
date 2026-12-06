@@ -19,7 +19,7 @@
 void port_solution::process_node(const std::shared_ptr<hdl_ast_node> &node) {
     auto ports = node->get_ports();
     if(node->get_parent() != nullptr) {
-        auto parameters = node->get_parent()->get_parameters();
+        auto parameters = node->get_parent()->get_value_parameters();
         std::map<qualified_identifier, resolved_parameter> ctx;
         for (const auto &param : parameters) {
             auto val = param->get_value();

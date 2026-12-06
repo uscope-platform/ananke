@@ -20,6 +20,7 @@
 #include "frontend/analysis/system_verilog/sv_analyzer.hpp"
 #include "analysis/HDL_ast_builder_v2.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "analysis/parameter_solver.hpp"
 #include "analysis/package_solver.hpp"
 #include "data_model/HDL/parameters/components/Replication.hpp"
@@ -83,7 +84,7 @@ TEST(parameter_processing, override_after_fatal) {
 
     auto dep = ast_v2->get_dependencies()[0];
     ASSERT_TRUE(dep->has_parameter("PARAM_1"));
-    EXPECT_EQ(dep->find_parameter("PARAM_1")->get_numeric_value(),  256);
+    EXPECT_EQ(dep->find_value_parameter("PARAM_1")->get_numeric_value(),  256);
 }
 
 
@@ -125,7 +126,7 @@ TEST(parameter_processing, mixed_dep_override) {
 
     auto dep = ast_v2->get_dependencies()[0];
     ASSERT_TRUE(dep->has_parameter("OPT_NONESEL"));
-    EXPECT_EQ(dep->find_parameter("OPT_NONESEL")->get_numeric_value(),  1);
+    EXPECT_EQ(dep->find_value_parameter("OPT_NONESEL")->get_numeric_value(),  1);
 }
 
 
@@ -340,7 +341,7 @@ TEST(parameter_processing, array_instance_parameter_override) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("param_1");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>(4, 0));
@@ -348,7 +349,7 @@ TEST(parameter_processing, array_instance_parameter_override) {
 
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     auto av = array_value<hdl_integer>::from_list({9,8});
     auto tk = Numeric_token(0, 0);
     tk.set_value(av);
@@ -365,7 +366,7 @@ TEST(parameter_processing, array_instance_parameter_override) {
     p->set_value(av);
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("param_3");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e1, e2;
@@ -379,7 +380,7 @@ TEST(parameter_processing, array_instance_parameter_override) {
     p->set_value(11);
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("p1_t");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto tk2 = Identifier_token(qualified_identifier("param_2"));
@@ -389,7 +390,7 @@ TEST(parameter_processing, array_instance_parameter_override) {
     check_params.push_back(p);
 
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("p2_t");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     tk2 = Identifier_token(qualified_identifier("param_2"));
@@ -441,7 +442,7 @@ TEST(parameter_processing, packed_array_initialization_expression_override) {
 
     auto dep = ast_v2->get_dependencies()[0];
 
-    auto array_param = dep->find_parameter("TRIGGER_REGISTERS_IDX");
+    auto array_param = dep->find_value_parameter("TRIGGER_REGISTERS_IDX");
     ASSERT_NE(array_param, nullptr);
     auto array_val = array_param->get_int_array_value();
     ASSERT_TRUE(array_val.has_value());
@@ -492,9 +493,9 @@ TEST(parameter_processing, simple_for_array_parameter) {
     auto deps = ast_v2->get_dependencies();
 
     ASSERT_EQ(deps.size(), 3);
-    auto trig0 = deps[0]->find_parameter("N_TRIGGER_REGISTERS");
-    auto trig1 = deps[1]->find_parameter("N_TRIGGER_REGISTERS");
-    auto trig2 = deps[2]->find_parameter("N_TRIGGER_REGISTERS");
+    auto trig0 = deps[0]->find_value_parameter("N_TRIGGER_REGISTERS");
+    auto trig1 = deps[1]->find_value_parameter("N_TRIGGER_REGISTERS");
+    auto trig2 = deps[2]->find_value_parameter("N_TRIGGER_REGISTERS");
     ASSERT_NE(trig0, nullptr);
     ASSERT_NE(trig1, nullptr);
     ASSERT_NE(trig2, nullptr);
@@ -545,9 +546,9 @@ TEST(parameter_processing, complex_for_array_parameter) {
     auto deps = ast_v2->get_dependencies();
 
     ASSERT_EQ(deps.size(), 3);
-    auto trig0 = deps[0]->find_parameter("N_TRIGGER_REGISTERS");
-    auto trig1 = deps[1]->find_parameter("N_TRIGGER_REGISTERS");
-    auto trig2 = deps[2]->find_parameter("N_TRIGGER_REGISTERS");
+    auto trig0 = deps[0]->find_value_parameter("N_TRIGGER_REGISTERS");
+    auto trig1 = deps[1]->find_value_parameter("N_TRIGGER_REGISTERS");
+    auto trig2 = deps[2]->find_value_parameter("N_TRIGGER_REGISTERS");
     ASSERT_NE(trig0, nullptr);
     ASSERT_NE(trig1, nullptr);
     ASSERT_NE(trig2, nullptr);
@@ -597,7 +598,7 @@ TEST(parameter_processing, complex_vector_function_parameter) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
 
-    auto param = ast_v2->find_parameter("AXI_ADDRESSES");
+    auto param = ast_v2->find_value_parameter("AXI_ADDRESSES");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_int_array_value().has_value());
     auto param_value = param->get_int_array_value().value().by_index();
@@ -644,7 +645,7 @@ TEST(parameter_processing, complex_vector_function_parameter_endiannes_mismatch)
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
 
-    auto param = ast_v2->find_parameter("AXI_ADDRESSES");
+    auto param = ast_v2->find_value_parameter("AXI_ADDRESSES");
     ASSERT_NE(param, nullptr);
     auto param_value = param->get_int_array_value().value().by_index();
     std::vector<hdl_integer> reference = {667, 300, 200, 100, 44};
@@ -823,7 +824,7 @@ TEST(parameter_processing, package_function_called_from_module) {
         if (d->get_name() == "RESULT") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("RESULT");
     p.set_type(Type_engine::create_primitive_type("integer"));
     HDL_function_call c;
@@ -883,7 +884,7 @@ TEST(parameter_processing, package_function_called_from_module_and_typedef) {
         if (d->get_name() == "RESULT") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("RESULT");
     p.set_type(std::make_shared<HDL_external_type>(qualified_identifier("test_pkg", "test_type")));
     HDL_function_call c;
@@ -944,10 +945,10 @@ TEST(parameter_processing, override_with_system_task) {
 
 
     auto dep = ast_v2->get_dependencies()[0];
-    auto param_1 = dep->find_parameter("param_1");
+    auto param_1 = dep->find_value_parameter("param_1");
     ASSERT_NE(param_1, nullptr);
     EXPECT_EQ(param_1->get_numeric_value(), 6);
-    auto p1_t = dep->find_parameter("p1_t");
+    auto p1_t = dep->find_value_parameter("p1_t");
     ASSERT_NE(p1_t, nullptr);
     EXPECT_EQ(p1_t->get_numeric_value(), 8);
 }
@@ -986,7 +987,7 @@ TEST(parameter_processing, interface_default_parameters) {
 
 
     auto dep = ast_v2->get_dependencies()[0];
-    auto param_1 = dep->find_parameter("DATA_WIDTH");
+    auto param_1 = dep->find_value_parameter("DATA_WIDTH");
     ASSERT_NE(param_1, nullptr);
     EXPECT_EQ(param_1->get_numeric_value(), 32);
 }
@@ -1038,7 +1039,7 @@ TEST(parameter_processing, override_with_interface_param) {
 
 
     auto dep = ast_v2->get_dependencies()[1];
-    auto param_1 = dep->find_parameter("param_1");
+    auto param_1 = dep->find_value_parameter("param_1");
     ASSERT_NE(param_1, nullptr);
     EXPECT_EQ(param_1->get_numeric_value(), 32);
 }
@@ -1095,7 +1096,7 @@ TEST(parameter_processing, nested_override_with_interface_param) {
 
 
     auto dep = ast_v2->get_dependencies()[1]->get_dependencies()[0];
-    auto param_1 = dep->find_parameter("param_1");
+    auto param_1 = dep->find_value_parameter("param_1");
     ASSERT_NE(param_1, nullptr);
     EXPECT_EQ(param_1->get_numeric_value()->get_value(), 32);
 }
@@ -1161,7 +1162,7 @@ TEST(parameter_processing, double_nested_override_with_interface_param) {
 
 
     auto dep = ast_v2->get_dependencies()[1]->get_dependencies()[0]->get_dependencies()[0];
-    auto param_1 = dep->find_parameter("param_1");
+    auto param_1 = dep->find_value_parameter("param_1");
     ASSERT_NE(param_1, nullptr);
     EXPECT_EQ(param_1->get_numeric_value()->get_value(), 55);
 }
@@ -1208,7 +1209,7 @@ TEST(parameter_processing, override_with_package_parameter) {
     std::vector<std::shared_ptr<HDL_parameter>> to_solve;
     for (auto &param : dep_params) {
         if (param->get_name() == "param_1") {
-            auto override_param = std::make_shared<HDL_parameter>();
+            auto override_param = std::make_shared<HDL_value_parameter>();
             override_param->set_name("param_1");
             override_param->set_type(Type_engine::create_primitive_type("implicit"));
             override_param->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("test_package", "base")));
@@ -1276,17 +1277,17 @@ TEST(parameter_processing, override_with_function_parameter) {
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
-    auto fcn_param = ast_v2->find_parameter("FUNCTION_PARAM");
+    auto fcn_param = ast_v2->find_value_parameter("FUNCTION_PARAM");
     ASSERT_NE(fcn_param, nullptr);
     std::vector<hdl_integer> reference = {100, 130, 356};
     ASSERT_TRUE(fcn_param->get_int_array_value().has_value());
     EXPECT_EQ(fcn_param->get_int_array_value().value().by_index(), reference);
 
     auto dep = ast_v2->get_dependencies()[0];
-    auto param_1 = dep->find_parameter("param_1");
+    auto param_1 = dep->find_value_parameter("param_1");
     ASSERT_NE(param_1, nullptr);
     EXPECT_EQ(param_1->get_numeric_value(), 356);
-    auto p1_t = dep->find_parameter("p1_t");
+    auto p1_t = dep->find_value_parameter("p1_t");
     ASSERT_NE(p1_t, nullptr);
     EXPECT_EQ(p1_t->get_numeric_value(), 358);
 }
@@ -1351,7 +1352,7 @@ TEST(parameter_processing, override_package_function) {
     std::vector<std::shared_ptr<HDL_parameter>> to_solve;
     for (auto &param : dep_params) {
         if (param->get_name() == "param_1") {
-            auto override_param = std::make_shared<HDL_parameter>();
+            auto override_param = std::make_shared<HDL_value_parameter>();
             override_param->set_name("param_1");
             override_param->set_type(Type_engine::create_primitive_type("implicit"));
             override_param->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("test_pack", "test_param")));
@@ -1422,8 +1423,8 @@ TEST(parameter_processing, parameter_with_for_loop) {
     std::vector<hdl_integer> p1_t;
 
     for(auto dep : deps) {
-        auto dma_param = dep->find_parameter("DMA_BASE_ADDRESS");
-        auto p1t_param = dep->find_parameter("p1_t");
+        auto dma_param = dep->find_value_parameter("DMA_BASE_ADDRESS");
+        auto p1t_param = dep->find_value_parameter("p1_t");
         ASSERT_NE(dma_param, nullptr);
         ASSERT_NE(p1t_param, nullptr);
         auto val_1 = dma_param->get_numeric_value();
@@ -1494,8 +1495,8 @@ TEST(parameter_processing, parameter_with_for_loop_incr) {
     std::vector<hdl_integer> p1_t;
 
     for(auto dep : deps) {
-        auto dma_param = dep->find_parameter("DMA_BASE_ADDRESS");
-        auto p1t_param = dep->find_parameter("p1_t");
+        auto dma_param = dep->find_value_parameter("DMA_BASE_ADDRESS");
+        auto p1t_param = dep->find_value_parameter("p1_t");
         ASSERT_NE(dma_param, nullptr);
         ASSERT_NE(p1t_param, nullptr);
         auto val_1 = dma_param->get_numeric_value();
@@ -1557,7 +1558,7 @@ TEST(parameter_processing, parent_parameter_collision) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     auto deps = ast_v2->get_dependencies();
-    auto inner_param = deps[0]->find_parameter("INNER_PARAMETER");
+    auto inner_param = deps[0]->find_value_parameter("INNER_PARAMETER");
     ASSERT_NE(inner_param, nullptr);
     ASSERT_EQ(inner_param->get_numeric_value(), 2);
 
@@ -1607,7 +1608,7 @@ TEST(parameter_processing, override_after_function_localparam) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"PwmGenerator"}))[0];
 
     auto deps = ast_v2->get_dependencies();
-    auto stopped_param = deps[0]->find_parameter("INITIAL_STOPPED_STATE");
+    auto stopped_param = deps[0]->find_value_parameter("INITIAL_STOPPED_STATE");
     ASSERT_NE(stopped_param, nullptr);
     ASSERT_EQ(stopped_param->get_numeric_value(), 52);
     auto i_l = stopped_param->get_expression();
@@ -1662,13 +1663,13 @@ TEST(parameter_processing, init_list_override) {
     auto dep = ast_v2->get_dependencies()[0];
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("NS");
     p.set_type(Type_engine::create_primitive_type("implicit"));
     p.set_raw_value(std::make_shared<Numeric_token>("2"));
     p.set_value(2);
-    check_params.push_back(std::make_shared<HDL_parameter>(p));
-    p = HDL_parameter();
+    check_params.push_back(std::make_shared<HDL_value_parameter>(p));
+    p = HDL_value_parameter();
     p.set_name("SLAVE_ADDR");
     auto param_type = HDL_simple_type();
     Expression_v2 e;
@@ -1694,8 +1695,8 @@ TEST(parameter_processing, init_list_override) {
     auto av = array_value<hdl_integer>::from_list({1136656448,1136656384});
     p.set_value(av);
 
-    check_params.push_back(std::make_shared<HDL_parameter>(p));
-    p = HDL_parameter();
+    check_params.push_back(std::make_shared<HDL_value_parameter>(p));
+    p = HDL_value_parameter();
     p.set_name("SLAVE_MASK");
     Replication r;
     r.set_item(std::make_shared<Numeric_token>(64, 32));
@@ -1718,7 +1719,7 @@ TEST(parameter_processing, init_list_override) {
     av = array_value<hdl_integer>::from_list({64,64});
     p.set_value(av);
 
-    check_params.push_back(std::make_shared<HDL_parameter>(p));
+    check_params.push_back(std::make_shared<HDL_value_parameter>(p));
 
 
     ASSERT_EQ(check_params.size(), dep->get_parameters().size());
@@ -1771,7 +1772,7 @@ TEST(parameter_processing, override_as_dependency) {
     auto dep = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(dep->has_parameter("main_filter_resolution"));
 
-    auto mf_param = dep->find_parameter("main_filter_resolution");
+    auto mf_param = dep->find_value_parameter("main_filter_resolution");
     ASSERT_NE(mf_param, nullptr);
     auto value = mf_param->get_numeric_value();
     // $clog2(256)-2 selects element 6 of the descending map.
@@ -1840,12 +1841,12 @@ endmodule
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top_module"}))[0];
     auto dep_0 = ast_v2->get_dependencies()[0]->get_dependencies()[0];
     EXPECT_TRUE(dep_0->has_parameter("addr2"));
-    auto addr2_0 = dep_0->find_parameter("addr2");
+    auto addr2_0 = dep_0->find_value_parameter("addr2");
     ASSERT_NE(addr2_0, nullptr);
     EXPECT_EQ(addr2_0->get_numeric_value().value().get_value(), 394416);
     auto dep_6 = ast_v2->get_dependencies()[0]->get_dependencies()[6];
     EXPECT_TRUE(dep_6->has_parameter("addr2"));
-    auto addr2_6 = dep_6->find_parameter("addr2");
+    auto addr2_6 = dep_6->find_value_parameter("addr2");
     ASSERT_NE(addr2_6, nullptr);
     EXPECT_EQ(addr2_6->get_numeric_value().value().get_value(), 1200);
 }
@@ -1914,12 +1915,12 @@ endmodule
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top_module"}))[0];
     auto dep_0 = ast_v2->get_dependencies()[0]->get_dependencies()[0];
     EXPECT_TRUE(dep_0->has_parameter("addr2"));
-    auto addr2_0 = dep_0->find_parameter("addr2");
+    auto addr2_0 = dep_0->find_value_parameter("addr2");
     ASSERT_NE(addr2_0, nullptr);
     EXPECT_EQ(addr2_0->get_numeric_value().value().get_value(), 394416);
     auto dep_6 = ast_v2->get_dependencies()[0]->get_dependencies()[6];
     EXPECT_TRUE(dep_6->has_parameter("addr2"));
-    auto addr2_6 = dep_6->find_parameter("addr2");
+    auto addr2_6 = dep_6->find_value_parameter("addr2");
     ASSERT_NE(addr2_6, nullptr);
     EXPECT_EQ(addr2_6->get_numeric_value().value().get_value(), 1200);
 }
@@ -1957,13 +1958,13 @@ TEST(parameter_processing, override_with_package_ref_in_array_init) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top"}))[0];
     auto inst = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(inst->has_parameter("X"));
-    auto x_param = inst->find_parameter("X");
+    auto x_param = inst->find_value_parameter("X");
     ASSERT_NE(x_param, nullptr);
     EXPECT_TRUE(x_param->get_numeric_value().has_value());
     EXPECT_EQ(x_param->get_numeric_value().value().get_value(), 30);
 
     EXPECT_TRUE(inst->has_parameter("Y"));
-    auto y_param = inst->find_parameter("Y");
+    auto y_param = inst->find_value_parameter("Y");
     ASSERT_NE(y_param, nullptr);
     EXPECT_TRUE(y_param->get_numeric_value().has_value());
     EXPECT_EQ(y_param->get_numeric_value().value().get_value(), 60);
@@ -2015,7 +2016,7 @@ TEST(parameter_processing, intermediate_interface_param) {
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto param = ast_v2->get_dependencies()[1]->find_parameter("local_dw");
+    auto param = ast_v2->get_dependencies()[1]->find_value_parameter("local_dw");
     ASSERT_NE(param, nullptr);
     EXPECT_EQ(param->get_numeric_value().value(), 8);
 }
@@ -2065,7 +2066,7 @@ TEST(parameter_processing, intermediate_interface_in_override_param) {
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto param = ast_v2->get_dependencies()[1]->get_dependencies()[0]->find_parameter("DATA_WIDTH_2");
+    auto param = ast_v2->get_dependencies()[1]->get_dependencies()[0]->find_value_parameter("DATA_WIDTH_2");
     ASSERT_NE(param, nullptr);
     EXPECT_EQ(param->get_numeric_value().value(), 8);
 }
@@ -2165,9 +2166,9 @@ TEST(parameter_processing, interface_param_same_name_as_child_param_with_loopbac
     EXPECT_TRUE(dep->has_parameter("DEST_WIDTH"));
     EXPECT_TRUE(dep->has_parameter("USER_WIDTH"));
 
-    auto dw_p = dep->find_parameter("DATA_WIDTH");
-    auto dew_p = dep->find_parameter("DEST_WIDTH");
-    auto uw_p = dep->find_parameter("USER_WIDTH");
+    auto dw_p = dep->find_value_parameter("DATA_WIDTH");
+    auto dew_p = dep->find_value_parameter("DEST_WIDTH");
+    auto uw_p = dep->find_value_parameter("USER_WIDTH");
     ASSERT_NE(dw_p, nullptr);
     ASSERT_NE(dew_p, nullptr);
     ASSERT_NE(uw_p, nullptr);
@@ -2239,7 +2240,7 @@ TEST(parameter_processing, interface_param_same_name_as_child_param_no_loopback)
     auto dep = ast_v2->get_dependencies()[1]->get_dependencies()[0];
 
     EXPECT_TRUE(dep->has_parameter("DATA_WIDTH"));
-    auto dw_p = dep->find_parameter("DATA_WIDTH");
+    auto dw_p = dep->find_value_parameter("DATA_WIDTH");
     ASSERT_NE(dw_p, nullptr);
     auto dw = dw_p->get_numeric_value();
     EXPECT_TRUE(dw.has_value());
@@ -2314,19 +2315,19 @@ TEST(parameter_processing, override_dep_on_local_param_chain) {
 
     auto dep = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(dep->has_parameter("W"));
-    auto w_param = dep->find_parameter("W");
+    auto w_param = dep->find_value_parameter("W");
     ASSERT_NE(w_param, nullptr);
     auto w_val = w_param->get_numeric_value();
     EXPECT_EQ(w_val.value(), 8);
 
     EXPECT_TRUE(dep->has_parameter("X"));
-    auto x_param = dep->find_parameter("X");
+    auto x_param = dep->find_value_parameter("X");
     ASSERT_NE(x_param, nullptr);
     auto x_val = x_param->get_numeric_value();
     EXPECT_EQ(x_val.value(), 9);
 
     EXPECT_TRUE(dep->has_parameter("P"));
-    auto p_param = dep->find_parameter("P");
+    auto p_param = dep->find_value_parameter("P");
     ASSERT_NE(p_param, nullptr);
     auto p_val = p_param->get_numeric_value();
     EXPECT_EQ(p_val.value(), 10);
@@ -2363,7 +2364,7 @@ TEST(parameter_processing, packed_struct_override) {
 
     auto dep = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(dep->has_parameter("s"));
-    auto val_param = dep->find_parameter("s");
+    auto val_param = dep->find_value_parameter("s");
     ASSERT_NE(val_param, nullptr);
     auto val = val_param->get_numeric_value();
     ASSERT_TRUE(val.has_value());
@@ -2402,7 +2403,7 @@ TEST(parameter_processing, packed_struct_field_override_child_param) {
 
     auto dep = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(dep->has_parameter("field_val"));
-    auto field_param = dep->find_parameter("field_val");
+    auto field_param = dep->find_value_parameter("field_val");
     ASSERT_NE(field_param, nullptr);
     auto val = field_param->get_numeric_value();
     ASSERT_TRUE(val.has_value());
@@ -2440,7 +2441,7 @@ TEST(parameter_processing, unpacked_struct_field_override_child_param) {
 
     auto dep = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(dep->has_parameter("field_val"));
-    auto field_param = dep->find_parameter("field_val");
+    auto field_param = dep->find_value_parameter("field_val");
     ASSERT_NE(field_param, nullptr);
     auto val = field_param->get_numeric_value();
     ASSERT_TRUE(val.has_value());
@@ -2476,7 +2477,7 @@ TEST(parameter_processing, unpacked_struct_override) {
 
     auto dep = ast_v2->get_dependencies()[0];
     EXPECT_TRUE(dep->has_parameter("s"));
-    auto val_param = dep->find_parameter("s");
+    auto val_param = dep->find_value_parameter("s");
     ASSERT_NE(val_param, nullptr);
     auto val = val_param->get_int_array_value();
     ASSERT_TRUE(val.has_value());
@@ -2503,11 +2504,11 @@ TEST(parameter_processing, circular_self_reference) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("A"));
-    auto a_param = ast_v2->find_parameter("A");
+    auto a_param = ast_v2->find_value_parameter("A");
     ASSERT_NE(a_param, nullptr);
     EXPECT_EQ(a_param->get_numeric_value(), 0);
     ASSERT_TRUE(ast_v2->has_parameter("B"));
-    auto b_param = ast_v2->find_parameter("B");
+    auto b_param = ast_v2->find_value_parameter("B");
     ASSERT_NE(b_param, nullptr);
     EXPECT_EQ(b_param->get_numeric_value(), 42);
 }
@@ -2531,15 +2532,15 @@ TEST(parameter_processing, circular_mutual_dependency) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("A"));
-    auto a_param = ast_v2->find_parameter("A");
+    auto a_param = ast_v2->find_value_parameter("A");
     ASSERT_NE(a_param, nullptr);
     EXPECT_EQ(a_param->get_numeric_value(), 0);
     ASSERT_TRUE(ast_v2->has_parameter("B"));
-    auto b_param = ast_v2->find_parameter("B");
+    auto b_param = ast_v2->find_value_parameter("B");
     ASSERT_NE(b_param, nullptr);
     EXPECT_EQ(b_param->get_numeric_value(), 0);
     ASSERT_TRUE(ast_v2->has_parameter("C"));
-    auto c_param = ast_v2->find_parameter("C");
+    auto c_param = ast_v2->find_value_parameter("C");
     ASSERT_NE(c_param, nullptr);
     EXPECT_EQ(c_param->get_numeric_value(), 99);
 }
@@ -2564,19 +2565,19 @@ TEST(parameter_processing, circular_three_way_cycle) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("A"));
-    auto a_param = ast_v2->find_parameter("A");
+    auto a_param = ast_v2->find_value_parameter("A");
     ASSERT_NE(a_param, nullptr);
     EXPECT_EQ(a_param->get_numeric_value(), 0);
     ASSERT_TRUE(ast_v2->has_parameter("B"));
-    auto b_param = ast_v2->find_parameter("B");
+    auto b_param = ast_v2->find_value_parameter("B");
     ASSERT_NE(b_param, nullptr);
     EXPECT_EQ(b_param->get_numeric_value(), 0);
     ASSERT_TRUE(ast_v2->has_parameter("C"));
-    auto c_param = ast_v2->find_parameter("C");
+    auto c_param = ast_v2->find_value_parameter("C");
     ASSERT_NE(c_param, nullptr);
     EXPECT_EQ(c_param->get_numeric_value(), 0);
     ASSERT_TRUE(ast_v2->has_parameter("D"));
-    auto d_param = ast_v2->find_parameter("D");
+    auto d_param = ast_v2->find_value_parameter("D");
     ASSERT_NE(d_param, nullptr);
     EXPECT_EQ(d_param->get_numeric_value(), 77);
 }
@@ -2639,22 +2640,22 @@ TEST(parameter_processing, generate_localparam_genvar_index) {
     auto deps = ast_v2->get_dependencies();
 
     ASSERT_EQ(deps.size(), 2);
-    auto elem0 = deps[0]->find_parameter("ELEM");
+    auto elem0 = deps[0]->find_value_parameter("ELEM");
     ASSERT_NE(elem0, nullptr);
     ASSERT_EQ(elem0->get_numeric_value(), 10);
-    auto elem1 = deps[1]->find_parameter("ELEM");
+    auto elem1 = deps[1]->find_value_parameter("ELEM");
     ASSERT_NE(elem1, nullptr);
     ASSERT_EQ(elem1->get_numeric_value(), 20);
-    auto ui0 = deps[0]->find_parameter("UI");
+    auto ui0 = deps[0]->find_value_parameter("UI");
     ASSERT_NE(ui0, nullptr);
     ASSERT_EQ(ui0->get_numeric_value(), 0);
-    auto ui1 = deps[1]->find_parameter("UI");
+    auto ui1 = deps[1]->find_value_parameter("UI");
     ASSERT_NE(ui1, nullptr);
     ASSERT_EQ(ui1->get_numeric_value(), 1);
-    auto uip0 = deps[0]->find_parameter("UIP1");
+    auto uip0 = deps[0]->find_value_parameter("UIP1");
     ASSERT_NE(uip0, nullptr);
     ASSERT_EQ(uip0->get_numeric_value(), 10);
-    auto uip1 = deps[1]->find_parameter("UIP1");
+    auto uip1 = deps[1]->find_value_parameter("UIP1");
     ASSERT_NE(uip1, nullptr);
     ASSERT_EQ(uip1->get_numeric_value(), 11);
 
@@ -2684,7 +2685,7 @@ TEST(parameter_processing, diamond_package_solved_once) {
     // End to end: X resolves through both branches of the diamond.
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto x_param = ast->find_parameter("X");
+    auto x_param = ast->find_value_parameter("X");
     ASSERT_NE(x_param, nullptr);
     ASSERT_EQ(x_param->get_numeric_value().value().get_value(), 13);
 
@@ -2728,12 +2729,12 @@ TEST(parameter_processing, selective_import_resolves_item_only) {
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto y_param = ast->find_parameter("Y");
+    auto y_param = ast->find_value_parameter("Y");
     ASSERT_NE(y_param, nullptr);
     // Selective import wins over the same-named member of pkg_b: no ambiguity.
     EXPECT_EQ(y_param->get_numeric_value().value().get_value(), 42);
     // OTHER was not imported: stays undefined, defaults to 0 (99 would leak).
-    auto z_param = ast->find_parameter("Z");
+    auto z_param = ast->find_value_parameter("Z");
     ASSERT_NE(z_param, nullptr);
     EXPECT_EQ(z_param->get_numeric_value().value().get_value(), 0);
 }
@@ -2766,7 +2767,7 @@ TEST(parameter_processing, selective_import_picks_member_owner) {
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto y_param = ast->find_parameter("Y");
+    auto y_param = ast->find_value_parameter("Y");
     ASSERT_NE(y_param, nullptr);
     EXPECT_EQ(y_param->get_numeric_value().value().get_value(), 20);
 }
@@ -2835,14 +2836,14 @@ TEST(parameter_processing, typedef_cast_of_loop_var_in_loop_local) {
     EXPECT_EQ(logs.count("circular dependency"), 0u);
     auto deps = ast->get_dependencies();
     ASSERT_EQ(deps.size(), 2u);
-    auto f0 = deps[0]->find_parameter("F");
-    auto f1 = deps[1]->find_parameter("F");
+    auto f0 = deps[0]->find_value_parameter("F");
+    auto f1 = deps[1]->find_value_parameter("F");
     ASSERT_NE(f0, nullptr);
     ASSERT_NE(f1, nullptr);
     EXPECT_EQ(f0->get_numeric_value().value().get_value(), 0);
     EXPECT_EQ(f1->get_numeric_value().value().get_value(), 1);
-    auto w0 = deps[0]->find_parameter("W");
-    auto w1 = deps[1]->find_parameter("W");
+    auto w0 = deps[0]->find_value_parameter("W");
+    auto w1 = deps[1]->find_value_parameter("W");
     ASSERT_NE(w0, nullptr);
     ASSERT_NE(w1, nullptr);
     EXPECT_EQ(w0->get_numeric_value().value().get_value(), 0);
@@ -2883,7 +2884,7 @@ TEST(parameter_processing, bits_typedef_owner_scope_repro) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top"}))[0];
     EXPECT_EQ(logs.count("is not defined in the design"), 0u);
     auto leaf = ast_v2->get_dependencies()[0]->get_dependencies()[0]->get_dependencies()[0];
-    auto w_param = leaf->find_parameter("W");
+    auto w_param = leaf->find_value_parameter("W");
     ASSERT_NE(w_param, nullptr);
     auto w_val = w_param->get_numeric_value();
     ASSERT_TRUE(w_val.has_value());
@@ -2925,7 +2926,7 @@ TEST(parameter_processing, bits_typedef_owner_scope_shadow_repro) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"top"}))[0];
     EXPECT_EQ(logs.count("is not defined in the design"), 0u);
     auto leaf = ast_v2->get_dependencies()[0]->get_dependencies()[0]->get_dependencies()[0];
-    auto w_param = leaf->find_parameter("W");
+    auto w_param = leaf->find_value_parameter("W");
     ASSERT_NE(w_param, nullptr);
     auto w_val = w_param->get_numeric_value();
     ASSERT_TRUE(w_val.has_value());
@@ -2965,10 +2966,10 @@ TEST(parameter_processing, package_wildcard_import_seeds_bare_values) {
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto n_param = ast->find_parameter("N");
+    auto n_param = ast->find_value_parameter("N");
     ASSERT_NE(n_param, nullptr);
     EXPECT_EQ(n_param->get_numeric_value().value().get_value(), 4);
-    auto r_param = ast->find_parameter("R");
+    auto r_param = ast->find_value_parameter("R");
     ASSERT_NE(r_param, nullptr);
     EXPECT_EQ(r_param->get_numeric_value().value().get_value(), 8);
 }
@@ -3004,10 +3005,10 @@ TEST(parameter_processing, package_import_local_param_shadows) {
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto b_param = ast->find_parameter("B");
+    auto b_param = ast->find_value_parameter("B");
     ASSERT_NE(b_param, nullptr);
     EXPECT_EQ(b_param->get_numeric_value().value().get_value(), 2);
-    auto f_param = ast->find_parameter("F");
+    auto f_param = ast->find_value_parameter("F");
     ASSERT_NE(f_param, nullptr);
     EXPECT_EQ(f_param->get_numeric_value().value().get_value(), 1);
 }
@@ -3042,7 +3043,7 @@ TEST(parameter_processing, parent_local_enum_member_in_child_override) {
     ASSERT_EQ(ast->get_dependencies().size(), 1);
     auto parent = ast->get_dependencies()[0];
     ASSERT_EQ(parent->get_dependencies().size(), 1);
-    auto v_param = parent->get_dependencies()[0]->find_parameter("V");
+    auto v_param = parent->get_dependencies()[0]->find_value_parameter("V");
     ASSERT_NE(v_param, nullptr);
     EXPECT_EQ(v_param->get_numeric_value().value().get_value(), 2);
 }
@@ -3083,7 +3084,7 @@ endmodule
     auto parent = ast->get_dependencies()[0];
     ASSERT_EQ(parent->get_dependencies().size(), 1);
     auto child = parent->get_dependencies()[0];
-    auto aw = child->find_parameter("AW");
+    auto aw = child->find_value_parameter("AW");
     ASSERT_NE(aw, nullptr);
     EXPECT_EQ(aw->get_numeric_value().value().get_value(), 33);
 }
@@ -3119,6 +3120,6 @@ endmodule
     ASSERT_EQ(parent->get_dependencies().size(), 1);
     auto child = parent->get_dependencies()[0];
     // W resolves the override (8); D must follow it (9), not the parent (129).
-    EXPECT_EQ(child->find_parameter("W")->get_numeric_value().value().get_value(), 8);
-    EXPECT_EQ(child->find_parameter("D")->get_numeric_value().value().get_value(), 9);
+    EXPECT_EQ(child->find_value_parameter("W")->get_numeric_value().value().get_value(), 8);
+    EXPECT_EQ(child->find_value_parameter("D")->get_numeric_value().value().get_value(), 9);
 }

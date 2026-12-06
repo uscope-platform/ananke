@@ -37,7 +37,7 @@ void processor_detection::process_node(const std::shared_ptr<hdl_ast_node> &node
 
         for(auto &proc:processors){
             auto addr_s = proc.get_address();
-            auto addr_vals = node->find_parameter(addr_s);
+            auto addr_vals = node->find_value_parameter(addr_s);
             if (!addr_vals) {
                 spdlog::warn("Processor {} does not have a valid address, thus it will be omitted from the application file", proc.get_name());
                 continue;

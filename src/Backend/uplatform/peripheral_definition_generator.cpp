@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "Backend/uplatform/peripheral_definition_generator.hpp"
 
 peripheral_definition_generator::peripheral_definition_generator(std::shared_ptr<data_store> &d, const std::shared_ptr<hdl_ast_node> &l) {
@@ -29,7 +30,7 @@ peripheral_definition_generator::peripheral_definition_generator(std::shared_ptr
         working_stack.pop();
         if(!current_node->get_address().empty()){
             processed_peripherals.insert(current_node->get_type());
-            auto parameters = current_node->get_parameters();
+            auto parameters = current_node->get_value_parameters();
             auto periph = d_store->get_HDL_resource(current_node->get_type());
             if (!periph.has_value()) {
                 spdlog::error("Definition of module '{}' not found while generating peripheral definitions "
@@ -75,7 +76,7 @@ peripheral_definition_generator::peripheral_definition_generator(std::shared_ptr
     peripheral_defs = periph_buffer;
 }
 
-void peripheral_definition_generator::generate_peripheral(const std::shared_ptr<hdl_resource_statement> &res, const std::vector<std::shared_ptr<HDL_parameter>> &parameters, const std::string& inst_name) {
+void peripheral_definition_generator::generate_peripheral(const std::shared_ptr<hdl_resource_statement> &res, const std::vector<std::shared_ptr<HDL_value_parameter>> &parameters, const std::string& inst_name) {
 
     nlohmann::json specs;
 

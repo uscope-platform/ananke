@@ -32,7 +32,7 @@ void topological_sorter::analyze(const std::vector<std::shared_ptr<HDL_parameter
         const auto &name = parameter->get_name();
         auto deps_list = parameter->get_dependencies();
         if (!topo_map.contains(qualified_identifier(name))) topo_map[qualified_identifier(name)] = {};
-        if (parameter->is_type_param) {
+        if (parameter->is_type_param()) {
             // Dtype parameters solve unconditionally (ctx=0, their value
             // expression is never evaluated): a same-name override (.T(T))
             // is a type-position reference, not a value dependency on

@@ -24,6 +24,7 @@
 #include "data_model/HDL/parameters/components/token/Type_ref.hpp"
 #include "data_model/HDL/parameters/components/token/LoopVar_token.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/parameters/common/qualified_identifier.hpp"
 #include "data_model/HDL/statement/hdl_function_statement.hpp"
 #include <spdlog/sinks/ostream_sink.h>
@@ -479,9 +480,9 @@ TEST( data_store_test , package_owner_unique_match) {
     auto decoy = make_package("test_pkg");
     auto real = make_package("test_pkg");
 
-    auto wanted_param = std::make_shared<HDL_parameter>("WANTED");
+    auto wanted_param = std::make_shared<HDL_value_parameter>("WANTED");
     decoy->add_statement(wanted_param);
-    auto other_param = std::make_shared<HDL_parameter>("OTHER");
+    auto other_param = std::make_shared<HDL_value_parameter>("OTHER");
     real->add_statement(other_param);
 
     hdl_function_statement func;
@@ -546,7 +547,7 @@ TEST( data_store_test , conflict_reported_despite_resolution) {
     auto *store = new data_store(true, "/tmp/test_data_store");
     auto decoy = make_package("test_pkg");
     auto real = make_package("test_pkg");
-    real->add_statement(std::make_shared<HDL_parameter>("WANTED"));
+    real->add_statement(std::make_shared<HDL_value_parameter>("WANTED"));
     store_package(store, "/path/decoy", decoy);
     store_package(store, "/path/real", real);
 
@@ -566,8 +567,8 @@ TEST( data_store_test , package_owner_ambiguous_falls_back) {
     auto *store = new data_store(true, "/tmp/test_data_store");
     auto first = make_package("test_pkg");
     auto second = make_package("test_pkg");
-    first->add_statement(std::make_shared<HDL_parameter>("X"));
-    second->add_statement(std::make_shared<HDL_parameter>("X"));
+    first->add_statement(std::make_shared<HDL_value_parameter>("X"));
+    second->add_statement(std::make_shared<HDL_value_parameter>("X"));
     store_package(store, "/path/first", first);
     store_package(store, "/path/second", second);
 
@@ -732,7 +733,7 @@ TEST( data_store_test , include_shadowed_package_owner_is_silent) {
     // defining file without the duplicate-package report.
     auto *store = new data_store(true, "/tmp/test_data_store");
     auto def = make_package("shadow_pkg");
-    def->add_statement(std::make_shared<HDL_parameter>("WANTED"));
+    def->add_statement(std::make_shared<HDL_value_parameter>("WANTED"));
     auto top = make_package("shadow_pkg");
     hdl_file fdef, ftop;
     fdef.set_content({def});

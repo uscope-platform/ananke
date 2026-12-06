@@ -88,7 +88,7 @@ void control_bus_analysis::analize_node(const std::vector<analysis_context> &n) 
 std::vector<analysis_context> control_bus_analysis::process_interconnect(const analysis_context &inst) {
     std::vector<analysis_context> ret_val;
     auto ic = inst.node;
-    auto slave_addr = ic->find_parameter("SLAVE_ADDR");
+    auto slave_addr = ic->find_value_parameter("SLAVE_ADDR");
     auto addr_value = slave_addr ? slave_addr->get_value() : std::nullopt;
     if (!addr_value.has_value() || !addr_value.value().is_int_array()) {
         spdlog::warn("The SLAVE_ADDR parameter for interconnect {} is not an integer array, skipping the subtree", ic->get_name());
@@ -161,10 +161,10 @@ std::vector<analysis_context> control_bus_analysis::process_nested_module(const 
 
     proxy_target tgt;
     if(inst.node->has_parameter("PRAGMA_MKFG_PROXY")){
-        auto proxy = inst.node->find_parameter("PRAGMA_MKFG_PROXY");
+        auto proxy = inst.node->find_value_parameter("PRAGMA_MKFG_PROXY");
         if(proxy && proxy->get_string_value()=="TRUE") {
-            auto tl = inst.node->find_parameter("PRAGMA_MKFG_PROXY_TL");
-            auto iface = inst.node->find_parameter("PRAGMA_MKFG_PROXY_IF");
+            auto tl = inst.node->find_value_parameter("PRAGMA_MKFG_PROXY_TL");
+            auto iface = inst.node->find_value_parameter("PRAGMA_MKFG_PROXY_IF");
             tgt.module = tl ? tl->get_string_value() : "";
             tgt.interface = iface ? iface->get_string_value() : "";
         }
@@ -198,7 +198,7 @@ std::vector<analysis_context> control_bus_analysis::process_nested_module(const 
         breakNested:;
     }
 
-    for (const auto &item : inst.node->get_parameters()) {
+    for (const auto &item : inst.node->get_value_parameters()) {
         if(item->get_name() == "PRAGMA_MKFG_MODULE_TOP"){
             auto top = item->get_string_value();
             for(auto &node:ret_stack){

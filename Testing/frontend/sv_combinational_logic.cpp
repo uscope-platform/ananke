@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include <gtest/gtest.h>
 
 #include <sstream>
@@ -49,7 +50,7 @@ hdl_resource_statement make_check_res() {
 }
 
 std::shared_ptr<HDL_parameter> make_param(const std::string &name, const std::string &value) {
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name(name);
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>(value));
@@ -624,7 +625,7 @@ TEST(sv_combinational_logic, generate_for_keeps_logic_in_the_loop_body) {
     )");
 
     hdl_loop_statement check_loop;
-    auto init = std::make_shared<HDL_parameter>();
+    auto init = std::make_shared<HDL_value_parameter>();
     init->set_name("n");
     init->set_raw_value(num("0"));
     check_loop.set_init(init);
@@ -696,7 +697,7 @@ TEST(sv_combinational_logic, nested_generate_constructs_nest_their_logic) {
     inner_if->add_to_branch(block);
 
     hdl_loop_statement check_loop;
-    auto init = std::make_shared<HDL_parameter>();
+    auto init = std::make_shared<HDL_value_parameter>();
     init->set_name("n");
     init->set_raw_value(num("0"));
     check_loop.set_init(init);

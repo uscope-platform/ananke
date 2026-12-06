@@ -20,6 +20,7 @@
 
 #include "frontend/analysis/system_verilog/sv_analyzer.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/parameters/components/HDL_function_call.hpp"
 #include "data_model/HDL/parameters/components/HDL_builtin_function.hpp"
 #include "data_model/HDL/parameters/components/Ternary.hpp"
@@ -171,7 +172,7 @@ TEST(function_processing, simple_loop_function) {
     check_f.set_return_type(return_type);
 
     auto loop_stmt = std::make_shared<hdl_loop_statement>();
-    auto lp = std::make_shared<HDL_parameter>();
+    auto lp = std::make_shared<HDL_value_parameter>();
     lp->set_name("i"); lp->set_raw_value(std::make_shared<Numeric_token>("0"));
     loop_stmt->set_init(lp);
     Expression_v2 le;
@@ -231,7 +232,7 @@ TEST(function_processing, comparison_against_ternary) {
     check_f.set_return_type(Type_engine::create_primitive_type("int"));
     check_f.add_argument("c", Type_engine::create_primitive_type("int"));
 
-    auto lv = std::make_shared<HDL_parameter>("x");
+    auto lv = std::make_shared<HDL_value_parameter>("x");
     lv->set_type(Type_engine::create_primitive_type("int"));
     check_f.add_local_variable(lv);
 
@@ -304,7 +305,7 @@ TEST(function_processing, parametric_loop_function) {
     check_f.set_return_type(return_type);
 
     auto ploop = std::make_shared<hdl_loop_statement>();
-    auto pp = std::make_shared<HDL_parameter>();
+    auto pp = std::make_shared<HDL_value_parameter>();
     pp->set_name("i"); pp->set_raw_value(std::make_shared<Numeric_token>("0"));
     ploop->set_init(pp);
     Expression_v2 pe;
@@ -371,11 +372,11 @@ TEST(function_processing, loop_function_with_clog2_local) {
     value_type->as<HDL_simple_type>().set_packed_dimensions({{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
     check_f.add_argument("value", value_type);
 
-    auto var_i = std::make_shared<HDL_parameter>("i");
+    auto var_i = std::make_shared<HDL_value_parameter>("i");
     var_i->set_type(Type_engine::create_primitive_type("integer"));
     check_f.add_local_variable(var_i);
 
-    auto var_msb = std::make_shared<HDL_parameter>("msb");
+    auto var_msb = std::make_shared<HDL_value_parameter>("msb");
     auto msb_type = std::make_shared<HDL_simple_type>();
     msb_type->set_signed(false);
     msb_type->set_type_name("logic");
@@ -390,7 +391,7 @@ TEST(function_processing, loop_function_with_clog2_local) {
     check_f.add_local_variable(var_msb);
 
     auto loop_stmt = std::make_shared<hdl_loop_statement>();
-    auto lp = std::make_shared<HDL_parameter>();
+    auto lp = std::make_shared<HDL_value_parameter>();
     lp->set_name("i"); lp->set_raw_value(std::make_shared<Numeric_token>("0"));
     loop_stmt->set_init(lp);
     Expression_v2 le;
@@ -455,7 +456,7 @@ TEST(function_processing, complex_loop_function) {
     check_f.set_return_type(return_type);
 
     auto cloop = std::make_shared<hdl_loop_statement>();
-    auto cp = std::make_shared<HDL_parameter>();
+    auto cp = std::make_shared<HDL_value_parameter>();
     cp->set_name("i"); cp->set_raw_value(std::make_shared<Numeric_token>("1"));
     cloop->set_init(cp);
     Expression_v2 ce2;
@@ -642,7 +643,7 @@ TEST(function_processing, local_variable_scalar) {
     check_f.set_name("compute");
     check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
-    auto lv = std::make_shared<HDL_parameter>("tmp");
+    auto lv = std::make_shared<HDL_value_parameter>("tmp");
     lv->set_type(Type_engine::create_primitive_type("int"));
     check_f.add_local_variable(lv);
 
@@ -827,7 +828,7 @@ TEST(function_processing, repro_swrite_in_function_body) {
     check_f.add_argument("lhs", Type_engine::create_primitive_type("int"));
     check_f.add_argument("rhs", Type_engine::create_primitive_type("int"));
 
-    auto lv = std::make_shared<HDL_parameter>("msg");
+    auto lv = std::make_shared<HDL_value_parameter>("msg");
     lv->set_type(Type_engine::create_primitive_type("string"));
     check_f.add_local_variable(lv);
 
@@ -865,7 +866,7 @@ TEST(function_processing, repro_sformat_in_function_body) {
     check_f.set_name("convert2string");
     check_f.add_argument("prefix");
 
-    auto lv = std::make_shared<HDL_parameter>("image");
+    auto lv = std::make_shared<HDL_value_parameter>("image");
     lv->set_type(Type_engine::create_primitive_type("string"));
     check_f.add_local_variable(lv);
 
@@ -1048,7 +1049,7 @@ TEST(function_processing, initialized_local_in_function) {
     check_f.set_return_type(Type_engine::create_primitive_type("integer"));
     check_f.add_argument("a", Type_engine::create_primitive_type("integer"));
 
-    auto lv = std::make_shared<HDL_parameter>("t");
+    auto lv = std::make_shared<HDL_value_parameter>("t");
     lv->set_type(Type_engine::create_primitive_type("int"));
     check_f.add_local_variable(lv);
 
@@ -1309,7 +1310,7 @@ TEST(function_processing, anonymous_struct_local_in_function) {
     m.name = "lo";
     m.type = std::make_shared<HDL_simple_type>(byte_type);
     check_struct.member.push_back(m);
-    auto lv = std::make_shared<HDL_parameter>("tmp");
+    auto lv = std::make_shared<HDL_value_parameter>("tmp");
     lv->set_type(std::make_shared<HDL_struct_type>(check_struct));
     check_f.add_local_variable(lv);
 
@@ -1359,7 +1360,7 @@ TEST(function_processing, anonymous_enum_local_in_function) {
     m.name = "DONE";
     m.value = 2;
     check_enum.members.push_back(m);
-    auto lv = std::make_shared<HDL_parameter>("state");
+    auto lv = std::make_shared<HDL_value_parameter>("state");
     lv->set_type(std::make_shared<HDL_enum_type>(check_enum));
     check_f.add_local_variable(lv);
 

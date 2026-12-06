@@ -41,7 +41,7 @@ TEST(parameter_defparam, simple_override) {
 
     auto child = ast_v2->get_dependencies()[0];
     ASSERT_TRUE(child->has_parameter("P"));
-    EXPECT_EQ(child->find_parameter("P")->get_numeric_value(), 5);
+    EXPECT_EQ(child->find_value_parameter("P")->get_numeric_value(), 5);
 }
 
 TEST(parameter_defparam, override_with_parent_param) {
@@ -68,7 +68,7 @@ TEST(parameter_defparam, override_with_parent_param) {
 
     auto child = ast_v2->get_dependencies()[0];
     ASSERT_TRUE(child->has_parameter("P"));
-    EXPECT_EQ(child->find_parameter("P")->get_numeric_value(), 8);
+    EXPECT_EQ(child->find_value_parameter("P")->get_numeric_value(), 8);
 }
 
 TEST(parameter_defparam, nested_override) {
@@ -98,7 +98,7 @@ TEST(parameter_defparam, nested_override) {
     auto mid_node = ast_v2->get_dependencies()[0];
     auto leaf = mid_node->get_dependencies()[0];
     ASSERT_TRUE(leaf->has_parameter("Q"));
-    EXPECT_EQ(leaf->find_parameter("Q")->get_numeric_value(), 9);
+    EXPECT_EQ(leaf->find_value_parameter("Q")->get_numeric_value(), 9);
 }
 
 TEST(parameter_defparam, root_qualified_warns_and_does_not_crash) {
@@ -123,7 +123,7 @@ TEST(parameter_defparam, root_qualified_warns_and_does_not_crash) {
 
     auto child = ast_v2->get_dependencies()[0];
     ASSERT_TRUE(child->has_parameter("P"));
-    EXPECT_EQ(child->find_parameter("P")->get_numeric_value(), 0);
+    EXPECT_EQ(child->find_value_parameter("P")->get_numeric_value(), 0);
 }
 
 TEST(parameter_defparam, unit_scope_reference_accepted) {

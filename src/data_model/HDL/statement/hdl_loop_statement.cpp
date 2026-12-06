@@ -15,6 +15,7 @@
 
 #include "data_model/HDL/statement/hdl_loop_statement.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 
 #include <algorithm>
 

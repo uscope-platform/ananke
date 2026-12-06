@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/factories/HDL_parameters_factory.hpp"
 #include "data_model/HDL/factories/parameters/replication_factory.hpp"
 #include "data_model/HDL/factories/parameters/concatenation_factory.hpp"
@@ -29,9 +30,9 @@ void HDL_parameters_factory::new_parameter(const std::string &name) {
     current_resource.set_type(current_type);
 }
 
-std::shared_ptr<HDL_parameter> HDL_parameters_factory::get_parameter() {
+std::shared_ptr<HDL_value_parameter> HDL_parameters_factory::get_parameter() {
     auto resource = get_resource();
-    return std::make_shared<HDL_parameter>(resource);
+    return std::make_shared<HDL_value_parameter>(resource);
 }
 
 void HDL_parameters_factory::set_type(const std::shared_ptr<hdl_type> &type) {

@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "frontend/analysis/system_verilog/sv_analyzer.hpp"
 #include "analysis/parameter_solver.hpp"
 #include "data_model/HDL/parameters/components/Concatenation.hpp"
@@ -27,7 +28,7 @@
 TEST(Initialization_list, get_values_1d_unpacked)  {
 
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
 
     param_type.add_dimension({
@@ -55,7 +56,7 @@ TEST(Initialization_list, get_values_1d_unpacked)  {
 TEST(Initialization_list, get_values_2d_unpacked) {
 
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
 
     param_type.add_dimension({
@@ -96,7 +97,7 @@ TEST(Initialization_list, get_values_2d_unpacked) {
 
 TEST(Initialization_list, get_values_3d_unpacked) {
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
 
     param_type.add_dimension({
@@ -157,7 +158,7 @@ TEST(Initialization_list, get_values_3d_unpacked) {
 
 TEST(Initialization_list, packed_concatenation) {
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
 
     param_type.add_dimension({
@@ -190,7 +191,7 @@ TEST(Initialization_list, packed_concatenation) {
 TEST(Initialization_list, get_values_1d_packed) {
 
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
     param_type.add_dimension({
         std::make_shared<Numeric_token>("2"),
@@ -246,7 +247,7 @@ TEST(Initialization_list, get_values_1d_packed) {
 TEST(Initialization_list, get_values_2d_packed) {
 
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
     param_type.add_dimension({
         std::make_shared<Numeric_token>("2"),
@@ -310,7 +311,7 @@ TEST(Initialization_list, get_values_2d_packed) {
 TEST(Initialization_list, get_values_3d_packed) {
 
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
     param_type.add_dimension({
         std::make_shared<Numeric_token>("1"),
@@ -401,7 +402,7 @@ TEST(Initialization_list, get_values_3d_packed) {
 TEST(Initialization_list, get_values_concatenation_initialization) {
 
 
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
     param_type.add_dimension({
         std::make_shared<Numeric_token>("31"),
@@ -431,7 +432,7 @@ TEST(Initialization_list, get_values_concatenation_initialization) {
 }
 
 TEST(Initialization_list, get_values_1d_mixed_packed_unpacked) {
-    HDL_parameter p("param");
+    HDL_value_parameter p("param");
     HDL_simple_type param_type;
     Concatenation outer_c;
     param_type.add_dimension({

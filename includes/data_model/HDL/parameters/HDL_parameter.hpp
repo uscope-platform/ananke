@@ -27,73 +27,19 @@
 
 class hdl_function_statement;
 
+// Common part of every parameter declaration: a name, a declared/resolved type and the
+// raw (unsolved) expression. What the parameter *holds* differs by kind, see the two
+// subclasses: a value parameter solves to a value, a type parameter binds a type.
 class HDL_parameter : public hdl_statement_base {
 public:
     HDL_parameter() = default;
-    HDL_parameter( const HDL_parameter &c );
-    explicit HDL_parameter(const std::string &n) {name = n;}
+    explicit HDL_parameter(const std::string &n) : name(n) {}
 
-    HDL_parameter(HDL_parameter &&other) noexcept
-        : name(std::move(other.name)),
-          type(other.type),
-          raw_value(std::move(other.raw_value)),
-          solved_value(std::move(other.solved_value)),
-          is_type_param(other.is_type_param){
-    }
-    HDL_parameter & operator=(const HDL_parameter &other) {
-        if (this == &other)
-            return *this;
-        name = other.name;
-        type = other.type;
-        raw_value = other.raw_value;
-        solved_value = other.solved_value;
-        is_type_param = other.is_type_param;
-        return *this;
-    }
-
-    HDL_parameter & operator=(HDL_parameter &&other) noexcept {
-        if (this == &other)
-            return *this;
-        name = std::move(other.name);
-        type = std::move(other.type);
-        raw_value = std::move(other.raw_value);
-        solved_value = std::move(other.solved_value);
-        is_type_param = other.is_type_param;
-        return *this;
-    }
+    virtual std::shared_ptr<HDL_parameter> clone() const = 0;
+    virtual bool is_type_param() const = 0;
+    virtual nlohmann::json dump() = 0;
 
     void set_name(const std::string &n) {name = n;}
-
-    void set_value(const resolved_parameter &val){solved_value = val;}
-
-    std::string get_string_value() const {
-        if (!solved_value.has_value()) return "";
-        return solved_value.value().get_string();
-    }
-
-    [[nodiscard]] std::optional<hdl_integer>  get_numeric_value() const {
-        if (!solved_value.has_value()) return 0;
-        return solved_value.value().get_integer();
-    }
-
-    [[nodiscard]] std::optional<array_value<hdl_integer>> get_int_array_value() const{
-        if (!solved_value.has_value()) return {};
-        return solved_value.value().get_int_array();
-    }
-
-    [[nodiscard]] std::optional<resolved_parameter> get_value() const {return solved_value;}
-
-    std::expected<resolved_parameter, solver_errors> evaluate(const std::map<qualified_identifier, resolved_parameter> &context);
-    std::expected<resolved_parameter, solver_errors> cast_result(const  resolved_parameter &in, const std::optional<resolved_type> &sizes);
-    void propagate_function(const hdl_function_def_ptr &def) override;
-    bool equals(const hdl_statement_base& other) const override;
-    std::string print() const override;
-    explicit operator std::string();
-
-    bool is_array() const{return type && !type->is_scalar();}
-
-    bool is_type_param = false;
-
     std::string get_name() const {return name;}
     qualified_identifier get_identifier(){return qualified_identifier(name);}
 
@@ -101,43 +47,27 @@ public:
     void set_type(const std::shared_ptr<hdl_type> &t){type = t;}
 
     void set_raw_value(const std::shared_ptr<Expression_base> &e) { raw_value = e; }
-
     std::shared_ptr<Expression_base> get_expression() {
         return raw_value;
     }
 
-    std::string to_string() const;
+    void propagate_function(const hdl_function_def_ptr &def) override;
+    parameter_deps_t get_dependencies() const override;
+    std::string print() const override {return to_string();}
+    std::string to_string() const {return print_declaration();}
 
     friend bool operator <(const HDL_parameter& lhs, const HDL_parameter& rhs);
-    friend bool operator==(const HDL_parameter&lhs, const HDL_parameter&rhs);
-
     friend void PrintTo(const HDL_parameter& point, std::ostream* os);
 
-    parameter_deps_t get_dependencies() const override;
-
-    template<class Archive>
-    void serialize( Archive & ar ) {
-        ar(name, raw_value, type, is_type_param);
-    }
-
-    nlohmann::json dump();
-
-
-
-private:
+protected:
+    virtual std::string print_declaration() const = 0;
+    // name, type and raw value are the same for both kinds
+    bool equals_common(const HDL_parameter &other) const;
 
     std::string name;
-
     std::shared_ptr<hdl_type> type = std::make_shared<HDL_simple_type>();
-
     std::shared_ptr<Expression_base> raw_value;
-    std::optional<resolved_parameter> solved_value;
-
-
 };
-
-
-
 
 
 #endif //ANANKE_HDL_PARAMETER_HPP

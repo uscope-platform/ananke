@@ -56,6 +56,8 @@ target_sources(ananke_lib
     data_model/HDL/factories/HDL_parameters_factory.cpp
     data_model/HDL/factories/resource_factory_base.cpp
     data_model/HDL/parameters/HDL_parameter.cpp
+    data_model/HDL/parameters/HDL_value_parameter.cpp
+    data_model/HDL/parameters/HDL_type_parameter.cpp
     data_model/HDL/parameters/common/resolved_parameter.cpp
     data_model/HDL/parameters/common/hdl_integer.cpp
     data_model/HDL/types/HDL_simple_type.cpp

@@ -16,6 +16,7 @@
 #ifndef ANANKE_HDL_INSTANCES_FACTORY_HPP
 #define ANANKE_HDL_INSTANCES_FACTORY_HPP
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/statement/hdl_instance_statement.hpp"
 #include "data_model/HDL/factories/parameters/expressions_factory.hpp"
 #include "frontend/analysis/system_verilog/sv_parsing_helpers.hpp"
@@ -57,7 +58,7 @@ public:
     void stop_port() {in_port = false;}
     bool is_in_port() const {return in_port;}
 
-    void add_array_quantifier(const std::shared_ptr<HDL_parameter> &p);
+    void add_array_quantifier(const std::shared_ptr<HDL_value_parameter> &p);
 
     void change_array_name(const std::string &s);
 

@@ -684,7 +684,7 @@ end rtl;)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("n");
+    auto param = ast[0]->find_value_parameter("n");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_value().has_value());
     ASSERT_EQ(param->get_value()->get_integer().get_value(), 8);
@@ -715,7 +715,7 @@ endmodule)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("N");
+    auto param = ast[0]->find_value_parameter("N");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_value().has_value());
     ASSERT_EQ(param->get_value()->get_integer().get_value(), 8);
@@ -753,7 +753,7 @@ end rtl;)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("n");
+    auto param = ast[0]->find_value_parameter("n");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_value().has_value());
     ASSERT_EQ(param->get_value()->get_integer().get_value(), 8);
@@ -786,7 +786,7 @@ endmodule)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("RESULT");
+    auto param = ast[0]->find_value_parameter("RESULT");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_value().has_value());
     ASSERT_EQ(param->get_value()->get_integer().get_value(), 42);
@@ -831,7 +831,7 @@ endmodule)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("W");
+    auto param = ast[0]->find_value_parameter("W");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_numeric_value().has_value());
     // vbits(25) = ceil(log2(25)) = 5.
@@ -865,7 +865,7 @@ endmodule)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("W");
+    auto param = ast[0]->find_value_parameter("W");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_numeric_value().has_value());
     EXPECT_EQ(param->get_numeric_value().value().get_value(), 0);
@@ -939,7 +939,7 @@ endmodule)";
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>({"top"}));
     ASSERT_EQ(ast.size(), 1u);
-    auto param = ast[0]->find_parameter("DATA");
+    auto param = ast[0]->find_value_parameter("DATA");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_value().has_value());
     ASSERT_EQ(param->get_value()->get_integer().get_value(), 255);
@@ -1162,13 +1162,13 @@ endmodule
     ASSERT_EQ(child->get_name(), "i_child");
 
 
-    auto top_cfg_param = ast->find_parameter("Cfg");
+    auto top_cfg_param = ast->find_value_parameter("Cfg");
     ASSERT_NE(top_cfg_param, nullptr);
     auto top_cfg = top_cfg_param->get_numeric_value();
     ASSERT_TRUE(top_cfg.has_value());
     EXPECT_EQ(top_cfg->get_value(), 1000);
 
-    auto child_cfg_param = child->find_parameter("Cfg");
+    auto child_cfg_param = child->find_value_parameter("Cfg");
     ASSERT_NE(child_cfg_param, nullptr);
     auto child_cfg = child_cfg_param->get_numeric_value();
     ASSERT_TRUE(child_cfg.has_value());
@@ -1211,7 +1211,7 @@ endmodule
     ASSERT_EQ(btb->get_name(), "i_btb");
 
     // struct { valid + 8-bit target } = 9 bits
-    auto w_param = btb->find_parameter("BRAM_WORD_BITS");
+    auto w_param = btb->find_value_parameter("BRAM_WORD_BITS");
     ASSERT_NE(w_param, nullptr);
     auto w = w_param->get_numeric_value();
     ASSERT_TRUE(w.has_value());
@@ -1251,7 +1251,7 @@ TEST(hdl_ast_builder, signing_cast_in_generate_loop_condition) {
     std::vector<int64_t> seen_idx;
     for (auto &d : ast->get_dependencies()) {
         if (d->get_type() != "gen_item") continue;
-        auto idx_param = d->find_parameter("IDX");
+        auto idx_param = d->find_value_parameter("IDX");
         ASSERT_NE(idx_param, nullptr);
         auto idx = idx_param->get_numeric_value();
         ASSERT_TRUE(idx.has_value());
@@ -1315,7 +1315,7 @@ endmodule
         EXPECT_EQ(logs.count("requires at least one argument"), 0u) << phase;
         EXPECT_EQ(logs.count("could not be resolved"), 0u) << phase;
 
-        auto w_param = ast->find_parameter("BRAM_WORD_BITS");
+        auto w_param = ast->find_value_parameter("BRAM_WORD_BITS");
     ASSERT_NE(w_param, nullptr);
     auto w = w_param->get_numeric_value();
         ASSERT_TRUE(w.has_value()) << phase;
@@ -1410,7 +1410,7 @@ endmodule)";
     ASSERT_EQ(mux->get_name(), "pma_mux_i");
 
     // struct { uncacheable + io + 3-bit hint } = 5 bits
-    auto w_param = mux->find_parameter("DATA_WIDTH");
+    auto w_param = mux->find_value_parameter("DATA_WIDTH");
     ASSERT_NE(w_param, nullptr);
     auto w = w_param->get_numeric_value();
     ASSERT_TRUE(w.has_value());
@@ -1456,7 +1456,7 @@ endmodule
     ASSERT_EQ(fifo->get_name(), "i_fifo");
 
     // struct { 32-bit instr + 1-bit cf_valid } = 33 bits (pre-fix: 0)
-    auto w_param = fifo->find_parameter("DTYPE_WIDTH");
+    auto w_param = fifo->find_value_parameter("DTYPE_WIDTH");
     ASSERT_NE(w_param, nullptr);
     auto w = w_param->get_numeric_value();
     ASSERT_TRUE(w.has_value());
@@ -1498,7 +1498,7 @@ endmodule
     ASSERT_EQ(child->get_name(), "i_child");
 
     // struct { 1-bit vld + 16-bit data } = 17 bits (pre-fix: 0)
-    auto w_param = child->find_parameter("W");
+    auto w_param = child->find_value_parameter("W");
     ASSERT_NE(w_param, nullptr);
     auto w = w_param->get_numeric_value();
     ASSERT_TRUE(w.has_value());
@@ -1555,7 +1555,7 @@ endmodule
     std::vector<int64_t> seen;
     for (auto &d : ast->get_dependencies()) {
         if (d->get_type() != "leaf") continue;
-        auto seen_param = d->find_parameter("P");
+        auto seen_param = d->find_value_parameter("P");
         ASSERT_NE(seen_param, nullptr);
         seen.push_back(seen_param->get_numeric_value()->get_value());
     }
@@ -1590,7 +1590,7 @@ endmodule
     std::vector<int64_t> seen;
     for (auto &d : ast->get_dependencies()) {
         if (d->get_type() != "leaf2") continue;
-        auto seen_param = d->find_parameter("P");
+        auto seen_param = d->find_value_parameter("P");
         ASSERT_NE(seen_param, nullptr);
         seen.push_back(seen_param->get_numeric_value()->get_value());
     }
@@ -1622,7 +1622,7 @@ endmodule
     HDL_ast_builder_v2 b(s_store, d_store, Depfile());
     auto ast = b.build_ast(std::vector<std::string>{"top"})[0];
     ASSERT_EQ(ast->get_dependencies().size(), 1u);
-    auto w = ast->get_dependencies()[0]->find_parameter("W");
+    auto w = ast->get_dependencies()[0]->find_value_parameter("W");
     ASSERT_NE(w, nullptr);
     ASSERT_TRUE(w->get_numeric_value().has_value());
     EXPECT_EQ(w->get_numeric_value().value().get_value(), 3);
@@ -1660,7 +1660,7 @@ TEST( hdl_ast_builder, parameter_typed_by_overridden_type_parameter) {
     auto synth_ast = b.build_ast(std::vector<std::string>({"top_mod"}))[0];
 
     ASSERT_EQ(synth_ast->get_dependencies().size(), 1);
-    auto param = synth_ast->get_dependencies()[0]->find_parameter("BASE_ADDRESS");
+    auto param = synth_ast->get_dependencies()[0]->find_value_parameter("BASE_ADDRESS");
     ASSERT_NE(param, nullptr);
 
     auto dump = param->dump();

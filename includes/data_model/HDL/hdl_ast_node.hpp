@@ -25,6 +25,7 @@
 
 #include "data_model/HDL/HDL_definitions.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/HDL_net.hpp"
 #include "data_model/documentation/channel_group.hpp"
 #include "data_model/documentation/processor_instance.hpp"
@@ -57,6 +58,10 @@ public:
     void set_parameters(const std::vector<std::shared_ptr<HDL_parameter>> &p);
     const std::vector<std::shared_ptr<HDL_parameter>> &get_parameters() const;
     std::shared_ptr<HDL_parameter> find_parameter(const std::string &s) const;
+    // the parameter if it exists and holds a value (nullptr for a missing name or a type parameter)
+    std::shared_ptr<HDL_value_parameter> find_value_parameter(const std::string &s) const;
+    // every parameter that holds a value, in declaration order
+    std::vector<std::shared_ptr<HDL_value_parameter>> get_value_parameters() const;
     bool has_parameter(const std::string &s) const;
 
     std::string get_name() const { return name; }
@@ -77,8 +82,8 @@ public:
     void set_channel_groups(const std::vector<channel_group> &g) { groups = g; }
     std::vector<channel_group> get_channel_groups() { return groups; }
 
-    void add_array_quantifier(const std::shared_ptr<HDL_parameter> &p) { array_quantifier = p; }
-    std::shared_ptr<HDL_parameter> get_array_quantifier() const { return array_quantifier; }
+    void add_array_quantifier(const std::shared_ptr<HDL_value_parameter> &p) { array_quantifier = p; }
+    std::shared_ptr<HDL_value_parameter> get_array_quantifier() const { return array_quantifier; }
 
     std::vector<std::shared_ptr<hdl_ast_node>> get_dependencies() { return child_instances; }
     void add_child(const std::shared_ptr<hdl_ast_node> &i) {
@@ -149,7 +154,7 @@ std::string name;
     std::unordered_map<std::string, std::vector<HDL_net>> ports_map;
     bool wildcard_assignment = false;
     std::vector<channel_group> groups;
-    std::shared_ptr<HDL_parameter> array_quantifier;
+    std::shared_ptr<HDL_value_parameter> array_quantifier;
 
     std::vector<hdl_integer> bus_address;
     std::shared_ptr<hdl_ast_node> parent;

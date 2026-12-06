@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "analysis/HDL_ast_builder_v2.hpp"
 #include "crash_context.hpp"
 
@@ -271,7 +272,7 @@ std::expected<std::vector<work_order>, solver_errors> HDL_ast_builder_v2::proces
     // to a node-owned shallow copy (shares raw_value, own solved_value) before
     // evaluating, so per-iteration values never alias each other or the stmt.
     if (inst->get_array_quantifier()) {
-        child->add_array_quantifier(std::make_shared<HDL_parameter>(*inst->get_array_quantifier()));
+        child->add_array_quantifier(std::make_shared<HDL_value_parameter>(*inst->get_array_quantifier()));
     }
     if (auto q = child->get_array_quantifier()) {
         auto value = q->evaluate(*params);
@@ -327,7 +328,9 @@ void HDL_ast_builder_v2::elaborate_loop_locals(
             const auto &p_name = param->get_name();
             if (elaborated.contains(p_name)) continue;
             if (!depends_on_loop(dep_cache.at(p_name), elaborated)) continue;
-            auto v = param->evaluate(ctx);
+            // a type parameter has no value to elaborate, dependents only need its name to be known
+            auto value_param = std::dynamic_pointer_cast<HDL_value_parameter>(param);
+            auto v = value_param ? value_param->evaluate(ctx) : std::expected<resolved_parameter, solver_errors>(resolved_parameter(0));
             if (!v.has_value() || v->is_undefined()) continue;
             ctx[param->get_identifier()] = v.value();
             elaborated.insert(p_name);
@@ -423,7 +426,7 @@ void HDL_ast_builder_v2::apply_parameter_overrides(
             return;
         }
         if (path.size() == 1) {
-            auto p = std::make_shared<HDL_parameter>(pname);
+            auto p = std::make_shared<HDL_value_parameter>(pname);
             p->set_raw_value(value);
             child->node->add_parameter(p);
         } else {

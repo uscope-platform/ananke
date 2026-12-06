@@ -16,6 +16,7 @@
 
 #include "analysis/loop_solver.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -28,7 +29,7 @@ std::vector<hdl_integer> loop_solver::solve_loop(const hdl_loop_statement &loop,
     if (!loop.get_end_condition() || !loop.get_iteration()) return ret;
     auto loop_var = init->get_identifier();
 
-    auto init_copy = std::make_shared<HDL_parameter>(*init);
+    auto init_copy = std::make_shared<HDL_value_parameter>(*init);
     auto init_val = init_copy->evaluate(context);
     if (!init_val.has_value() || !init_val.value().is_integer()) return ret;
 

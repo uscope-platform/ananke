@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/hdl_ast_node.hpp"
 #include "data_model/HDL/statement/hdl_instance_statement.hpp"
 
@@ -80,6 +81,18 @@ std::shared_ptr<HDL_parameter> hdl_ast_node::find_parameter(const std::string &s
         if (e->get_name() == s) return e;
     }
     return nullptr;
+}
+
+std::shared_ptr<HDL_value_parameter> hdl_ast_node::find_value_parameter(const std::string &s) const {
+    return std::dynamic_pointer_cast<HDL_value_parameter>(find_parameter(s));
+}
+
+std::vector<std::shared_ptr<HDL_value_parameter>> hdl_ast_node::get_value_parameters() const {
+    std::vector<std::shared_ptr<HDL_value_parameter>> out;
+    for (const auto &e : parameters) {
+        if (auto v = std::dynamic_pointer_cast<HDL_value_parameter>(e)) out.push_back(v);
+    }
+    return out;
 }
 
 bool hdl_ast_node::has_parameter(const std::string &s) const {

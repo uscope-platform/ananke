@@ -24,6 +24,7 @@
 #include "data_model/data_store.hpp"
 #include "data_model/HDL/statement/hdl_statements.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/types/HDL_simple_type.hpp"
 #include "data_model/HDL/types/HDL_struct_type.hpp"
 #include "data_model/HDL/types/HDL_enum_type.hpp"
@@ -67,7 +68,7 @@ std::shared_ptr<hdl_instance_statement> make_instance(const std::string &name, c
 
 std::shared_ptr<HDL_parameter> make_integer_param(const std::string &name,
                                                   const std::shared_ptr<Expression_base> &value) {
-    auto p = std::make_shared<HDL_parameter>(name);
+    auto p = std::make_shared<HDL_value_parameter>(name);
     auto t = std::make_shared<HDL_simple_type>();
     t->set_type_name("integer");
     t->set_signed(true);
@@ -80,7 +81,7 @@ std::shared_ptr<HDL_parameter> make_integer_param(const std::string &name,
 // expression value but no formal type (the type is resolved downstream).
 std::shared_ptr<HDL_parameter> make_override_param(const std::string &name,
                                                    const std::shared_ptr<Expression_base> &value) {
-    auto p = std::make_shared<HDL_parameter>(name);
+    auto p = std::make_shared<HDL_value_parameter>(name);
     p->set_raw_value(value);
     return p;
 }
@@ -89,7 +90,7 @@ std::shared_ptr<HDL_parameter> make_override_param(const std::string &name,
 std::shared_ptr<HDL_parameter> make_typed_param(const std::string &name,
                                                 const std::string &type_name,
                                                 const std::shared_ptr<Expression_base> &value) {
-    auto p = std::make_shared<HDL_parameter>(name);
+    auto p = std::make_shared<HDL_value_parameter>(name);
     auto t = std::make_shared<HDL_simple_type>();
     t->set_type_name(type_name);
     p->set_type(t);
@@ -110,9 +111,9 @@ std::shared_ptr<Expression_v2> make_binary(Expression_v2::expression_operator op
 int64_t eval_generic(const std::string &decl_body, const std::string &gname) {
     std::string pattern = "entity top is\n    generic ( " + decl_body + " );\nend top;\n";
     auto res = parse_first_entity(pattern);
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == gname) param = pp;
+        if (pp->get_name() == gname) param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     if (!param) return -999999;
     std::map<qualified_identifier, resolved_parameter> ctx;
     auto val = param->evaluate(ctx);
@@ -384,9 +385,9 @@ end top;
 )";
 
     auto res = parse_first_entity(test_pattern);
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == "width") param = pp;
+        if (pp->get_name() == "width") param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     ASSERT_NE(param, nullptr);
     ASSERT_NE(param, nullptr);
 
@@ -411,9 +412,9 @@ end top;
 )";
 
     auto res = parse_first_entity(test_pattern);
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == "n") param = pp;
+        if (pp->get_name() == "n") param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     ASSERT_NE(param, nullptr);
     ASSERT_NE(param, nullptr);
 
@@ -534,9 +535,9 @@ TEST(vhdl_analyzer, aggregate_not_confused_with_parenthesized_expr) {
 double eval_generic_double(const std::string &decl_body, const std::string &gname) {
     std::string pattern = "entity top is\n    generic ( " + decl_body + " );\nend top;\n";
     auto res = parse_first_entity(pattern);
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == gname) param = pp;
+        if (pp->get_name() == gname) param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     if (!param) return -999999.0;
     std::map<qualified_identifier, resolved_parameter> ctx;
     auto val = param->evaluate(ctx);
@@ -570,9 +571,9 @@ entity top is
 end top;
 )";
     auto res = parse_first_entity(test_pattern);
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == "w") param = pp;
+        if (pp->get_name() == "w") param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     ASSERT_NE(param, nullptr);
     ASSERT_NE(param, nullptr);
     std::map<qualified_identifier, resolved_parameter> ctx;
@@ -585,9 +586,9 @@ end top;
 
 TEST(vhdl_analyzer, builtin_function_unknown_does_not_crash) {
     auto res = parse_first_entity("entity top is\n    generic ( V : integer := foo(3) );\nend top;\n");
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == "v") param = pp;
+        if (pp->get_name() == "v") param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     ASSERT_NE(param, nullptr);
     ASSERT_NE(param, nullptr);
 }
@@ -649,9 +650,9 @@ namespace {
     std::shared_ptr<hdl_type> generic_type(const std::string &decl_body, const std::string &gname) {
         std::string pattern = "entity top is\n    generic ( " + decl_body + " );\nend top;\n";
         auto res = parse_first_entity(pattern);
-        std::shared_ptr<HDL_parameter> param;
+        std::shared_ptr<HDL_value_parameter> param;
         for (const auto &pp : res->get_parameter_statements())
-            if (pp->get_name() == gname) param = pp;
+            if (pp->get_name() == gname) param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
         if (!param) return nullptr;
         return param->get_type();
     }
@@ -713,9 +714,9 @@ entity top is
 end top;
 )";
     auto res = parse_first_entity(test_pattern);
-    std::shared_ptr<HDL_parameter> param;
+    std::shared_ptr<HDL_value_parameter> param;
     for (const auto &pp : res->get_parameter_statements())
-        if (pp->get_name() == "v") param = pp;
+        if (pp->get_name() == "v") param = std::dynamic_pointer_cast<HDL_value_parameter>(pp);
     ASSERT_NE(param, nullptr);
     ASSERT_NE(param, nullptr);
 
@@ -950,7 +951,7 @@ end top;
                                           std::make_shared<Identifier_token>(qualified_identifier("true"))));
     // `string` is not a modeled builtin in the type engine: the value is a
     // String_token but the declared type degrades to an external reference.
-    auto name = std::make_shared<HDL_parameter>("name");
+    auto name = std::make_shared<HDL_value_parameter>("name");
     name->set_type(std::make_shared<HDL_external_type>(qualified_identifier("string")));
     name->set_raw_value(std::make_shared<String_token>("\"blinky\""));
     check_res.add_statement(name);
@@ -1117,7 +1118,7 @@ end rtl;
 )";
     auto res = parse_first_entity(test_pattern);
 
-    auto init = std::make_shared<HDL_parameter>("i");
+    auto init = std::make_shared<HDL_value_parameter>("i");
     init->set_raw_value(std::make_shared<Numeric_token>("0"));
 
     auto end_cond = std::make_shared<Expression_v2>();
@@ -1247,7 +1248,7 @@ end rtl;
     conditional->add_branch(std::make_shared<Identifier_token>(qualified_identifier("enable")));
     conditional->add_to_branch(u_a);
 
-    auto init = std::make_shared<HDL_parameter>("i");
+    auto init = std::make_shared<HDL_value_parameter>("i");
     init->set_raw_value(std::make_shared<Numeric_token>("0"));
     auto end_cond = std::make_shared<Expression_v2>();
     end_cond->set_lhs(std::make_shared<Identifier_token>(qualified_identifier("i")));

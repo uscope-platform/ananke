@@ -28,6 +28,7 @@
 #include "data_model/HDL/statement/hdl_function_statement.hpp"
 #include "data_model/HDL/statement/hdl_assignment_statement.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/types/HDL_simple_type.hpp"
 #include "data_model/HDL/types/HDL_external_type.hpp"
 #include "data_model/HDL/parameters/components/token/Numeric_token.hpp"
@@ -52,7 +53,7 @@ hdl_class_statement make_check_class(const std::string &name, unsigned int line_
 
 std::shared_ptr<HDL_parameter> make_check_prop(
     const std::string &name, const std::shared_ptr<hdl_type> &type) {
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name(name);
     p->set_type(type);
     return p;
@@ -111,14 +112,14 @@ TEST(sv_class_tracking, virtual_parameterized_class) {
     auto classes = get_classes(result.value());
     ASSERT_EQ(classes.size(), 2);
 
-    auto check_w = std::make_shared<HDL_parameter>();
+    auto check_w = std::make_shared<HDL_value_parameter>();
     check_w->set_name("W");
     check_w->set_type(Type_engine::create_primitive_type("int"));
     check_w->set_raw_value(std::make_shared<Numeric_token>("8"));
     hdl_class_statement check_base = make_check_class("vbase", 2);
     check_base.add_property(check_w);
 
-    auto check_n = std::make_shared<HDL_parameter>();
+    auto check_n = std::make_shared<HDL_value_parameter>();
     check_n->set_name("N");
     check_n->set_type(Type_engine::create_primitive_type("int"));
     check_n->set_raw_value(std::make_shared<Numeric_token>("4"));
@@ -403,7 +404,7 @@ TEST(sv_class_tracking, class_header_parameters) {
     ASSERT_EQ(classes.size(), 1);
 
     // Header parameters keep their values, like module parameters do.
-    auto check_w = std::make_shared<HDL_parameter>();
+    auto check_w = std::make_shared<HDL_value_parameter>();
     check_w->set_name("W");
     check_w->set_type(Type_engine::create_primitive_type("int"));
     check_w->set_raw_value(std::make_shared<Numeric_token>("8"));
@@ -561,7 +562,7 @@ TEST(sv_class_tracking, package_scoped_property_dependency) {
     check_qi.set_package_prefix({"my_pkg"});
 
     hdl_class_statement check_class = make_check_class("my_class", 2);
-    auto check_prop = std::make_shared<HDL_parameter>();
+    auto check_prop = std::make_shared<HDL_value_parameter>();
     check_prop->set_name("data");
     check_prop->set_type(std::make_shared<HDL_external_type>(check_qi));
     check_class.add_property(check_prop);

@@ -20,18 +20,19 @@
 #include <stack>
 
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/HDL_definitions.hpp"
 #include "resource_factory_base.hpp"
 #include "data_model/HDL/factories/parameters/expressions_factory.hpp"
 #include "data_model/HDL/factories/parameters/factory_base.hpp"
 #include "data_model/HDL/parameters/components/Streaming.hpp"
 
-class  HDL_parameters_factory : protected resources_factory_base<HDL_parameter> {
+class  HDL_parameters_factory : protected resources_factory_base<HDL_value_parameter> {
 
 public:
     void new_parameter(const std::string &name);
 
-    std::shared_ptr<HDL_parameter> get_parameter();
+    std::shared_ptr<HDL_value_parameter> get_parameter();
 
     void set_type(const std::shared_ptr<hdl_type> &type);
 

@@ -20,6 +20,7 @@
 #include "data_model/HDL/statement/hdl_statements.hpp"
 #include "frontend/analysis/system_verilog/type_engine.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "analysis/parameter_solver.hpp"
 #include "data_model/HDL/parameters/components/Replication.hpp"
 #include "data_model/HDL/parameters/components/Concatenation.hpp"
@@ -57,13 +58,13 @@ TEST(parameter_extraction, init_list_after_reg) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("low_control_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("'b001111"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("low_control_n");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("'b110000"));
@@ -104,7 +105,7 @@ TEST(parameter_extraction, size_cast) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
     Cast c;
     c.set_size(std::make_shared<Numeric_token>("4"));
@@ -141,7 +142,7 @@ TEST(parameter_extraction, unsized_zero) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
     p->set_raw_value(std::make_shared<Numeric_token>("'0"));
     p->set_type(Type_engine::create_primitive_type("integer"));
@@ -177,7 +178,7 @@ TEST(parameter_extraction, unsized_one) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
     p->set_raw_value(std::make_shared<Numeric_token>("'1"));
     dimension_t d;
@@ -219,13 +220,13 @@ TEST(parameter_extraction, paretesized_cast) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("SIZE");
     p->set_raw_value(std::make_shared<Numeric_token>(4, 32));
     p->set_type(Type_engine::create_primitive_type("integer"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
 
     Cast c;
@@ -265,7 +266,7 @@ TEST(parameter_extraction, type_cast) {
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
 
     Cast c;
@@ -314,7 +315,7 @@ TEST(parameter_extraction, nested_type_cast) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("NumLevels");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>(4, 32));
@@ -328,7 +329,7 @@ TEST(parameter_extraction, nested_type_cast) {
     e.set_operation(Expression_v2::subtract);
     inner_c.set_content(std::make_shared<Expression_v2>(e));
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
 
     Cast outer_c;
@@ -374,7 +375,7 @@ TEST(parameter_extraction, multiple_type_cast) {
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
     Cast c;
     c.set_type_cast();
@@ -395,7 +396,7 @@ TEST(parameter_extraction, multiple_type_cast) {
     check_params.push_back(p);
 
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM_2");
     auto param_type2 = Type_engine::create_primitive_type("implicit");
     p->set_type(param_type2);
@@ -437,7 +438,7 @@ TEST(parameter_extraction, cast_in_binary_expression) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("x");
     p->set_type(Type_engine::create_primitive_type("integer"));
     Expression_v2 e;
@@ -445,7 +446,7 @@ TEST(parameter_extraction, cast_in_binary_expression) {
     e.set_operation(Expression_v2::subtract);
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("y");
     p->set_type(Type_engine::create_primitive_type("integer"));
     p->set_raw_value(std::make_shared<Numeric_token>(4294967290, 32));
@@ -460,7 +461,7 @@ TEST(parameter_extraction, cast_in_binary_expression) {
     e.set_rhs(std::make_shared<Numeric_token>("1"));
     e.set_operation(Expression_v2::add);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("A");
     p->set_type(Type_engine::create_primitive_type("integer"));
     p->set_raw_value(std::make_shared<Expression_v2>(e));
@@ -474,7 +475,7 @@ TEST(parameter_extraction, cast_in_binary_expression) {
     e.set_rhs(std::make_shared<Numeric_token>("2"));
     e.set_operation(Expression_v2::subtract);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("B");
     p->set_type(Type_engine::create_primitive_type("integer"));
     p->set_raw_value(std::make_shared<Expression_v2>(e));
@@ -517,13 +518,13 @@ TEST(parameter_extraction,time_literal) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
     p->set_raw_value(std::make_shared<Time_token>("10ns"));
     p->set_type(Type_engine::create_primitive_type("implicit"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM_2");
     p->set_raw_value(std::make_shared<Time_token>("1.5us"));
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -562,7 +563,7 @@ TEST(parameter_extraction, cast_in_concat) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
 
     Concatenation concat;
@@ -618,7 +619,7 @@ TEST(parameter_extraction, concat_operand_of_bitwise_expression) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("X");
 
     Concatenation lhs;
@@ -668,13 +669,13 @@ TEST(parameter_extraction, strings_dafault_init) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("N_CORES");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("3"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TRANSLATION_TABLE_INIT");
 
     auto param_type = HDL_simple_type();
@@ -725,13 +726,13 @@ TEST(parameter_extraction, string_array_selection) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("N_CORES");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("3"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TRANSLATION_TABLE_INIT");
 
     auto param_type = HDL_simple_type();
@@ -748,7 +749,7 @@ TEST(parameter_extraction, string_array_selection) {
 
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("SEL");
     auto t = Identifier_token(qualified_identifier("TRANSLATION_TABLE_INIT"));
@@ -792,13 +793,13 @@ TEST(parameter_extraction, strings_array) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("N_CORES");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("3"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("TRANSLATION_TABLE_INIT");
 
     auto param_type = HDL_simple_type();
@@ -851,13 +852,13 @@ TEST(parameter_extraction, float_parameter) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("LUT_DEPTH");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("9"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("STEP");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e1, e2, e3;
@@ -912,19 +913,19 @@ TEST(parameter_extraction, package_parameters) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("bus_base");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("32'h43c00000"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("timebase");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("bus_base")));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("gpio");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e, e1, e2, e3;
@@ -943,7 +944,7 @@ TEST(parameter_extraction, package_parameters) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("modulo_parameter");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Numeric_token>("3"));
@@ -952,7 +953,7 @@ TEST(parameter_extraction, package_parameters) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("subtraction_parameter");
     p->set_type(Type_engine::create_primitive_type("implicit"));
 
@@ -1005,37 +1006,37 @@ TEST(parameter_extraction, simple_parameters) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("simple_numeric_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("32"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("sv_numeric_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("5'o10"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("dimensionless_sv_numeric_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("'h3F"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("string_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<String_token>("\"423\""));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("nested_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("string_p")));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("local_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("74"));
@@ -1089,25 +1090,25 @@ TEST(parameter_extraction, simple_expressions) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("simple_numeric_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("32"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("sv_numeric_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("5'o10"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("dimensionless_sv_numeric_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("'h3F"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("add_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e;
@@ -1117,7 +1118,7 @@ TEST(parameter_extraction, simple_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("sub_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e = Expression_v2();
@@ -1127,7 +1128,7 @@ TEST(parameter_extraction, simple_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("mul_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e = Expression_v2();
@@ -1138,7 +1139,7 @@ TEST(parameter_extraction, simple_expressions) {
     check_params.push_back(p);
 
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("div_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e = Expression_v2();
@@ -1148,7 +1149,7 @@ TEST(parameter_extraction, simple_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("modulo_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e = Expression_v2();
@@ -1158,7 +1159,7 @@ TEST(parameter_extraction, simple_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("chained_expression");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e = Expression_v2();
@@ -1173,7 +1174,7 @@ TEST(parameter_extraction, simple_expressions) {
     check_params.push_back(p);
 
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("complex_log_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::clog2);
@@ -1188,7 +1189,7 @@ TEST(parameter_extraction, simple_expressions) {
     check_params.push_back(p);
 
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("simple_log_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::clog2);
@@ -1197,7 +1198,7 @@ TEST(parameter_extraction, simple_expressions) {
 
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("parenthesised_expr_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
 
@@ -1264,19 +1265,19 @@ TEST(parameter_extraction, bitwise_expressions) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_a");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("9"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_b");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("12"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("b_and_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e;
@@ -1286,7 +1287,7 @@ TEST(parameter_extraction, bitwise_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("b_or_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("op_a")));
@@ -1295,7 +1296,7 @@ TEST(parameter_extraction, bitwise_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("b_xor_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("op_a")));
@@ -1304,7 +1305,7 @@ TEST(parameter_extraction, bitwise_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("b_xnor_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("op_a")));
@@ -1313,7 +1314,7 @@ TEST(parameter_extraction, bitwise_expressions) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("b_xnor2_p");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("op_a")));
@@ -1363,19 +1364,19 @@ TEST(parameter_extraction, power_expression) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_a");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("2"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_b");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("5"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("pow_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e;
@@ -1420,19 +1421,19 @@ TEST(parameter_extraction, arithmetic_shift_left) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_a");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("3"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_b");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("2"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("shl_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e;
@@ -1479,7 +1480,7 @@ TEST(parameter_extraction, arithmetic_shift_right) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_a");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e;
@@ -1488,13 +1489,13 @@ TEST(parameter_extraction, arithmetic_shift_right) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_b");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("2"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("shr_a_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e = Expression_v2();
@@ -1504,7 +1505,7 @@ TEST(parameter_extraction, arithmetic_shift_right) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("shr_l_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("op_a")));
@@ -1553,25 +1554,25 @@ TEST(parameter_extraction, logical_and_or) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_a");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("3"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_b");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("0"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("op_c");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("5"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("log_and_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e;
@@ -1581,7 +1582,7 @@ TEST(parameter_extraction, logical_and_or) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("log_or_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     e.set_lhs(std::make_shared<Identifier_token>(qualified_identifier("op_a")));
@@ -1590,7 +1591,7 @@ TEST(parameter_extraction, logical_and_or) {
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("mixed_expr");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     Expression_v2 e2;
@@ -1649,7 +1650,7 @@ TEST(parameter_extraction, package_parameters_use) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("package_param");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -1707,7 +1708,7 @@ TEST(parameter_extraction, interface_parameter_use) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("TEST_PARAM");
     p->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("test_interface", "DATA_WIDTH")));
@@ -1734,7 +1735,7 @@ TEST(parameter_extraction, negative_number_parameters) {
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("negative_param");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -1794,7 +1795,7 @@ TEST(parameter_extraction, instance_parameter) {
     };
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("test_param");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -1809,12 +1810,12 @@ TEST(parameter_extraction, instance_parameter) {
 
     check_params.clear();
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("param_1");
     p->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("test_param")));
     check_params.push_back(p);
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("param_2");
     Expression_v2 e;
@@ -1823,7 +1824,7 @@ TEST(parameter_extraction, instance_parameter) {
     e.set_operation(Expression_v2::add);
     p->set_raw_value(std::make_shared<Expression_v2>(e));
     check_params.push_back(p);
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("param_3");
     Expression_v2 e1, e2;
@@ -1873,7 +1874,7 @@ TEST(parameter_extraction, unrelated_wire_dependency_conflict) {
     auto parameter = inst->find_parameter("DECIMATED");
     ASSERT_NE(parameter, nullptr);
 
-    auto check_param = std::make_shared<HDL_parameter>();
+    auto check_param = std::make_shared<HDL_value_parameter>();
     check_param->set_name("DECIMATED");
     check_param->set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("DECIMATE")));
 
@@ -1894,19 +1895,19 @@ TEST(parameter_extraction, interface_parameters) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("DATA_WIDTH");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("32"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("USER_WIDTH");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("24"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("DEST_WIDTH");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("8"));
@@ -1965,11 +1966,11 @@ TEST(parameter_extraction, generate_for) {
 
     hdl_loop_statement check_loop;
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("n");
     p.set_raw_value(std::make_shared<Numeric_token>("0"));
 
-    check_loop.set_init(std::make_shared<HDL_parameter>(p));
+    check_loop.set_init(std::make_shared<HDL_value_parameter>(p));
 
     Expression_v2 e;
     e.set_lhs(std::make_shared<LoopVar_token>("n"));
@@ -1986,7 +1987,7 @@ TEST(parameter_extraction, generate_for) {
     dep_inst->set_name("dep");
     dep_inst->set_type("dependency");
     dep_inst->set_dependency_class(module);
-    auto dep_param = std::make_shared<HDL_parameter>();
+    auto dep_param = std::make_shared<HDL_value_parameter>();
     dep_param->set_name("DEP_PARAM");
     Identifier_token arr_idx(qualified_identifier("ARRAY_PARAM"));
     arr_idx.add_array_index(std::make_shared<LoopVar_token>("n"));
@@ -2032,11 +2033,11 @@ TEST(parameter_extraction, generate_for_end_expression) {
 
     hdl_loop_statement check_loop;
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("n");
     p.set_raw_value(std::make_shared<Numeric_token>("0"));
 
-    check_loop.set_init(std::make_shared<HDL_parameter>(p));
+    check_loop.set_init(std::make_shared<HDL_value_parameter>(p));
 
     Expression_v2 e;
     e.set_lhs(std::make_shared<LoopVar_token>("n"));
@@ -2057,7 +2058,7 @@ TEST(parameter_extraction, generate_for_end_expression) {
     dep_inst->set_name("dep");
     dep_inst->set_type("dependency");
     dep_inst->set_dependency_class(module);
-    auto dep_param = std::make_shared<HDL_parameter>();
+    auto dep_param = std::make_shared<HDL_value_parameter>();
     dep_param->set_name("DEP_PARAM");
     Identifier_token arr_idx(qualified_identifier("ARRAY_PARAM"));
     arr_idx.add_array_index(std::make_shared<LoopVar_token>("n"));
@@ -2088,14 +2089,14 @@ TEST(parameter_extraction, param_ternary_conditional) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("condition");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("2"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("test_positive");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -2113,7 +2114,7 @@ TEST(parameter_extraction, param_ternary_conditional) {
     p->set_raw_value(std::make_shared<Ternary>(t));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("test_negative");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -2165,14 +2166,14 @@ TEST(parameter_extraction, nested_ternary_conditional) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("condition");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("2"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("test_positive");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -2234,14 +2235,14 @@ TEST(parameter_extraction, complex_ternary_conditional) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("NM");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("4"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("LGNM");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -2318,7 +2319,7 @@ TEST(parameter_extraction, paren_ternary_multiply_lhs) {
     auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
     auto parameters = resource.get_parameter_statements();
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
 
     p->set_name("y");
     p->set_type(Type_engine::create_primitive_type("implicit"));
@@ -2392,7 +2393,7 @@ TEST(parameter_processing, typedef_in_package_parameter) {
     for (const auto &d : module->get_parameter_statements())
         if (d->get_name() == "array_parameter") param = d;
     ASSERT_NE(param, nullptr);
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("array_parameter");
     p.set_type(std::make_shared<HDL_external_type>(qualified_identifier("test_pkg", "test_type")));
     Concatenation c;
@@ -2433,7 +2434,7 @@ TEST(parameter_extraction, wide_int_parameter) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("TEST_PARAM");
 
     Expression_v2 e;
@@ -2897,7 +2898,7 @@ TEST(parameter_extraction, ternary_in_cast) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     Cast c;
     c.set_type_cast();
     c.set_target_type("unsigned");

@@ -20,6 +20,7 @@
 #include "data_model/HDL/statement/hdl_statements.hpp"
 #include "frontend/analysis/system_verilog/type_engine.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "analysis/parameter_solver.hpp"
 #include "analysis/package_solver.hpp"
 #include "data_model/HDL/parameters/components/Replication.hpp"
@@ -61,7 +62,7 @@ TEST(parameter_extraction, simple_function_parameter) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
     auto param_type = HDL_simple_type();
     Expression_v2 e;
@@ -115,7 +116,7 @@ TEST(parameter_extraction, concat_in_function) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
     p.set_type(Type_engine::create_primitive_type("integer"));
     p.set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("CTRL_ADDR_CALC")));
@@ -165,7 +166,7 @@ TEST(parameter_extraction, replication_in_function) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
     p.set_type(Type_engine::create_primitive_type("integer"));
     p.set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("CTRL_ADDR_CALC")));
@@ -214,7 +215,7 @@ TEST(parameter_extraction, cast_in_concat_in_function) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
     p.set_type(Type_engine::create_primitive_type("integer"));
     p.set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("CTRL_ADDR_CALC")));
@@ -309,7 +310,7 @@ TEST(parameter_extraction, loop_function_parameter) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
     auto param_type = HDL_simple_type();
 
@@ -372,7 +373,7 @@ TEST(parameter_extraction, parametric_loop_function_parameter) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
     p.set_raw_value(std::make_shared<Identifier_token>(qualified_identifier("CTRL_ADDR_CALC")));
     HDL_function_call call("CTRL_ADDR_CALC");
@@ -431,7 +432,7 @@ TEST(parameter_extraction, function_with_arguments) {
         if (d->get_name() == "TEST_PARAM") param = d;
     ASSERT_NE(param, nullptr);
 
-    HDL_parameter p;
+    HDL_value_parameter p;
     p.set_name("TEST_PARAM");
 
     HDL_function_call call("add");
@@ -494,7 +495,7 @@ TEST(parameter_extraction, function_with_variables) {
     check_f.set_name("compute");
     check_f.set_return_type(Type_engine::create_primitive_type("integer"));
 
-    auto lv = std::make_shared<HDL_parameter>("tmp");
+    auto lv = std::make_shared<HDL_value_parameter>("tmp");
     lv->set_type(Type_engine::create_primitive_type("int"));
     check_f.add_local_variable(lv);
 
@@ -1929,7 +1930,7 @@ TEST(parameter_extraction, cast_size_single_operand) {
     top_v->set_operation(Expression_v2::expression_operator::bitwise_or);
     top_v->set_rhs(c2);
 
-    HDL_parameter check_v("V");
+    HDL_value_parameter check_v("V");
     check_v.set_type(Type_engine::create_primitive_type("integer"));
     check_v.set_raw_value(top_v);
 
@@ -1941,7 +1942,7 @@ TEST(parameter_extraction, cast_size_single_operand) {
     top_w->set_operation(Expression_v2::expression_operator::add);
     top_w->set_rhs(c3);
 
-    HDL_parameter check_w("W");
+    HDL_value_parameter check_w("W");
     check_w.set_type(Type_engine::create_primitive_type("integer"));
     check_w.set_raw_value(top_w);
 
@@ -1977,7 +1978,7 @@ TEST(parameter_extraction, package_function_owner_disambiguates) {
 
     auto decoy = std::make_shared<hdl_package_statement>();
     decoy->set_name("test_pkg");
-    auto other = std::make_shared<HDL_parameter>("OTHER");
+    auto other = std::make_shared<HDL_value_parameter>("OTHER");
     other->set_type(Type_engine::create_primitive_type("integer"));
     decoy->add_statement(other);
 
@@ -2564,7 +2565,7 @@ end lang_ent;
         return nullptr;
     };
     auto make_int_param = [](const std::string &name, const std::string &value) {
-        auto p = std::make_shared<HDL_parameter>(name);
+        auto p = std::make_shared<HDL_value_parameter>(name);
         auto t = std::make_shared<HDL_simple_type>();
         t->set_type_name("integer");
         t->set_signed(true);
@@ -2611,7 +2612,7 @@ TEST(parameter_extraction, duplicate_declaration_each_gets_function_link) {
     auto mod = std::static_pointer_cast<hdl_resource_statement>(
         analyzer.analyze("", test_pattern).value().get_content()[0]);
 
-    HDL_parameter check;
+    HDL_value_parameter check;
     check.set_name("P");
     check.set_type(Type_engine::create_primitive_type("implicit"));
     HDL_function_call call("f");
@@ -4857,10 +4858,7 @@ TEST(parameter_extraction, array_literals_follow_the_declared_bounds) {
     });
 }
 
-// The four tests below show bugs that are not fixed yet. Expected values are the ones Verilator gives.
-
 TEST(parameter_extraction, plain_decimals_are_signed_in_comparisons) {
-    // A plain decimal number is signed, so comparing it with a negative one is a signed comparison
     auto test_pattern = R"(
         module test_mod;
             localparam int GREATER_THAN_NEGATIVE = 8 > -3;
@@ -4896,7 +4894,6 @@ TEST(parameter_extraction, bitwise_not_of_unsized_literal) {
 }
 
 TEST(parameter_extraction, packed_parameter_element_reads) {
-    // The first dimension of a packed parameter is the most significant one
     auto test_pattern = R"(
         module test_mod;
             typedef logic [3:0][7:0] quad_t;
@@ -4919,7 +4916,6 @@ TEST(parameter_extraction, packed_parameter_element_reads) {
 }
 
 TEST(parameter_extraction, sum_of_narrow_values_keeps_its_carry) {
-    // The sum is as wide as the variable it goes into, not as the operands
     auto test_pattern = R"(
         module test_mod;
             function automatic int sum_in_function();

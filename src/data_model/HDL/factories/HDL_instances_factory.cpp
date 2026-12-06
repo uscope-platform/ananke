@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/factories/HDL_instances_factory.hpp"
 
 
@@ -135,7 +136,7 @@ void HDL_instances_factory::stop_array_range() {
 }
 
 
-void HDL_instances_factory::add_array_quantifier(const std::shared_ptr<HDL_parameter> &p) {
+void HDL_instances_factory::add_array_quantifier(const std::shared_ptr<HDL_value_parameter> &p) {
     current_instance.set_array_quantifier(p);
 }
 

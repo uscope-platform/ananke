@@ -13,6 +13,8 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_type_parameter.hpp"
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -941,7 +943,7 @@ void sv_visitor::exitNet_decl_assignment(sv2017::Net_decl_assignmentContext *ctx
 
 void sv_visitor::add_function_locals(const std::shared_ptr<hdl_type> &type) {
     for (const auto &entry : declaration_names) {
-        auto param = std::make_shared<HDL_parameter>(entry.name);
+        auto param = std::make_shared<HDL_value_parameter>(entry.name);
         param->set_type(Type_engine::with_name_dimensions(type, entry.dimensions));
         f_factory.add_local_variable(param);
         // Preserve `type x = <expr>;` initializers by desugaring to a bare
@@ -1145,7 +1147,7 @@ void sv_visitor::exitData_declaration(sv2017::Data_declarationContext *ctx) {
                     had_error = true;
                     continue;
                 }
-                auto prop = std::make_shared<HDL_parameter>(decl->identifier()->getText());
+                auto prop = std::make_shared<HDL_value_parameter>(decl->identifier()->getText());
                 prop->set_type(t);
                 classes_factory.add_property(prop);
             }
@@ -1970,8 +1972,7 @@ void sv_visitor::enterParameter_declaration(sv2017::Parameter_declarationContext
         auto tas = ctx->list_of_type_assignments()->type_assignment();
         for (auto *ta : tas) {
             std::string name = ta->identifier()->getText();
-            auto p = std::make_shared<HDL_parameter>(name);
-            p->is_type_param = true;
+            auto p = std::make_shared<HDL_type_parameter>(name);
             if (auto *dt = ta->data_type()) {
                 if (dt->struct_union() || dt->KW_ENUM()) {
                     maybe_open_composite_type_default(dt, tas.size() == 1, p);
@@ -2032,8 +2033,7 @@ void sv_visitor::enterParameter_port_declaration(sv2017::Parameter_port_declarat
         auto tas = ctx->list_of_type_assignments()->type_assignment();
         for (auto *ta : tas) {
             std::string name = ta->identifier()->getText();
-            auto p = std::make_shared<HDL_parameter>(name);
-            p->is_type_param = true;
+            auto p = std::make_shared<HDL_type_parameter>(name);
             if (auto *dt = ta->data_type()) {
                 if (dt->struct_union() || dt->KW_ENUM()) {
                     maybe_open_composite_type_default(dt, tas.size() == 1, p);
@@ -3061,8 +3061,7 @@ void sv_visitor::enterLocal_parameter_declaration(sv2017::Local_parameter_declar
         auto tas = ctx->list_of_type_assignments()->type_assignment();
         for (auto *ta : tas) {
             std::string name = ta->identifier()->getText();
-            auto p = std::make_shared<HDL_parameter>(name);
-            p->is_type_param = true;
+            auto p = std::make_shared<HDL_type_parameter>(name);
             if (auto *dt = ta->data_type()) {
                 if (dt->struct_union() || dt->KW_ENUM()) {
                     maybe_open_composite_type_default(dt, tas.size() == 1, p);

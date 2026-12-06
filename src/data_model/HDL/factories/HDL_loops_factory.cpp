@@ -13,6 +13,7 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/factories/HDL_loops_factory.hpp"
 #include "data_model/HDL/parameters/components/token/Identifier_token.hpp"
 #include "data_model/HDL/parameters/components/token/LoopVar_token.hpp"
@@ -105,9 +106,9 @@ void HDL_loops_factory:: add_component(const std::shared_ptr<Expression_base> &c
 }
 
 void HDL_loops_factory::add_loop_variable(const std::string &p) {
-    HDL_parameter param;
+    HDL_value_parameter param;
     param.set_name(p);
-    _statement.set_init(std::make_shared<HDL_parameter>(param));
+    _statement.set_init(std::make_shared<HDL_value_parameter>(param));
 }
 
 void HDL_loops_factory::set_phase(loop_phase_t p) {
@@ -124,9 +125,9 @@ void HDL_loops_factory::set_phase(loop_phase_t p) {
     } else if(p==end) {
         if (!_statement.get_init()) {
             if (auto name = loop_var_name(current_expression.get_lhs())) {
-                HDL_parameter param;
+                HDL_value_parameter param;
                 param.set_name(*name);
-                _statement.set_init(std::make_shared<HDL_parameter>(param));
+                _statement.set_init(std::make_shared<HDL_value_parameter>(param));
             }
         }
         auto init = _statement.get_init();
@@ -137,7 +138,7 @@ void HDL_loops_factory::set_phase(loop_phase_t p) {
         // ternaries nor calls/concats: rewriting here dropped the init
         // branches of e.g. `for(genvar i = (p==0 ? 1 : 0); ...)`.
         if (init && !init->get_expression()) {
-            auto copy = std::make_shared<HDL_parameter>(*init);
+            auto copy = std::static_pointer_cast<HDL_value_parameter>(init->clone());
             auto lhs = current_expression.get_lhs();
             auto rhs = current_expression.get_rhs();
             if (auto name = loop_var_name(lhs)) {

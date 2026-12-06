@@ -24,6 +24,7 @@
 #include "data_model/HDL/statement/hdl_statement_base.hpp"
 #include "data_model/HDL/HDL_definitions.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/HDL_net.hpp"
 #include "data_model/documentation/channel_group.hpp"
 
@@ -74,8 +75,8 @@ public:
     void set_channel_groups(const std::vector<channel_group>& g) { groups = g; }
     const std::vector<channel_group>& get_channel_groups() const { return groups; }
 
-    void set_array_quantifier(const std::shared_ptr<HDL_parameter>& p) { array_quantifier = p; }
-    std::shared_ptr<HDL_parameter> get_array_quantifier() const { return array_quantifier; }
+    void set_array_quantifier(const std::shared_ptr<HDL_value_parameter>& p) { array_quantifier = p; }
+    std::shared_ptr<HDL_value_parameter> get_array_quantifier() const { return array_quantifier; }
 
     friend void PrintTo(const hdl_instance_statement& s, std::ostream* os);
 
@@ -93,7 +94,7 @@ private:
     std::unordered_map<std::string, std::vector<HDL_net>> ports_map;
     bool wildcard_assignment = false;
     std::vector<channel_group> groups;
-    std::shared_ptr<HDL_parameter> array_quantifier;
+    std::shared_ptr<HDL_value_parameter> array_quantifier;
 };
 
 #endif //ANANKE_HDL_INSTANCE_STATEMENT_HPP

@@ -577,14 +577,14 @@ TEST(parameter_extraction, package_union_parameter) {
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("DEFAULT_VAL"));
-    auto val_param = ast_v2->find_parameter("DEFAULT_VAL");
+    auto val_param = ast_v2->find_value_parameter("DEFAULT_VAL");
     ASSERT_NE(val_param, nullptr);
     auto val = val_param->get_numeric_value();
     ASSERT_TRUE(val.has_value());
     EXPECT_EQ(val.value().get_value(), 0xABCD);
 
     ASSERT_TRUE(ast_v2->has_parameter("test_field_access"));
-    auto field_param = ast_v2->find_parameter("test_field_access");
+    auto field_param = ast_v2->find_value_parameter("test_field_access");
     ASSERT_NE(field_param, nullptr);
     auto field_val = field_param->get_numeric_value();
     ASSERT_TRUE(field_val.has_value());
@@ -1016,11 +1016,11 @@ endmodule
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("M_IDX"));
-    auto midx_param = ast_v2->find_parameter("M_IDX");
+    auto midx_param = ast_v2->find_value_parameter("M_IDX");
     ASSERT_NE(midx_param, nullptr);
     EXPECT_EQ(midx_param->get_numeric_value(), 3);
     ASSERT_TRUE(ast_v2->has_parameter("P_IDX"));
-    auto pidx_param = ast_v2->find_parameter("P_IDX");
+    auto pidx_param = ast_v2->find_value_parameter("P_IDX");
     ASSERT_NE(pidx_param, nullptr);
     EXPECT_EQ(pidx_param->get_numeric_value(), 3);
 }
@@ -1064,11 +1064,11 @@ endmodule
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("B_MUL"));
-    auto bmul_param = ast_v2->find_parameter("B_MUL");
+    auto bmul_param = ast_v2->find_value_parameter("B_MUL");
     ASSERT_NE(bmul_param, nullptr);
     EXPECT_EQ(bmul_param->get_numeric_value(), 110);
     ASSERT_TRUE(ast_v2->has_parameter("B_ADD"));
-    auto badd_param = ast_v2->find_parameter("B_ADD");
+    auto badd_param = ast_v2->find_value_parameter("B_ADD");
     ASSERT_NE(badd_param, nullptr);
     EXPECT_EQ(badd_param->get_numeric_value(), 19);
 }
@@ -1101,12 +1101,12 @@ endmodule
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("W"));
-    auto w_param = ast_v2->find_parameter("W");
+    auto w_param = ast_v2->find_value_parameter("W");
     ASSERT_NE(w_param, nullptr);
     ASSERT_TRUE(w_param->get_numeric_value().has_value());
     EXPECT_EQ(w_param->get_numeric_value().value().get_value(), 11);
     ASSERT_TRUE(ast_v2->has_parameter("M"));
-    auto m_param = ast_v2->find_parameter("M");
+    auto m_param = ast_v2->find_value_parameter("M");
     ASSERT_NE(m_param, nullptr);
     ASSERT_TRUE(m_param->get_numeric_value().has_value());
     EXPECT_EQ(m_param->get_numeric_value().value().get_value(), 23);
@@ -1139,7 +1139,7 @@ endmodule
     ASSERT_EQ(deps.size(), 4);
     std::vector<int64_t> expected = {10, 11, 20, 21};
     for (size_t k = 0; k < expected.size(); ++k) {
-        auto lp = deps[k]->find_parameter("V");
+        auto lp = deps[k]->find_value_parameter("V");
         ASSERT_NE(lp, nullptr) << "instance " << k;
         EXPECT_EQ(lp->get_numeric_value(), expected[k]) << "instance " << k;
     }
@@ -1176,7 +1176,7 @@ endmodule
     auto ast_v2 = b2.build_ast(std::vector<std::string>({"test_mod"}))[0];
 
     ASSERT_TRUE(ast_v2->has_parameter("P"));
-    auto p_param = ast_v2->find_parameter("P");
+    auto p_param = ast_v2->find_value_parameter("P");
     ASSERT_NE(p_param, nullptr);
     EXPECT_EQ(p_param->get_numeric_value(), 6);
 
@@ -1184,7 +1184,7 @@ endmodule
     ASSERT_EQ(deps.size(), 2);
     std::vector<int64_t> expected_q = {0, 100};
     for (size_t i = 0; i < expected_q.size(); ++i) {
-        auto lp = deps[i]->find_parameter("V");
+        auto lp = deps[i]->find_value_parameter("V");
         ASSERT_NE(lp, nullptr) << "instance " << i;
         EXPECT_EQ(lp->get_numeric_value(), expected_q[i]) << "instance " << i;
     }
@@ -1278,7 +1278,7 @@ endmodule
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
     ASSERT_EQ(ast->get_dependencies().size(), 1);
-    auto arr = ast->get_dependencies()[0]->find_parameter("ARR");
+    auto arr = ast->get_dependencies()[0]->find_value_parameter("ARR");
     ASSERT_NE(arr, nullptr);
     auto arr_val = arr->get_int_array_value();
     ASSERT_TRUE(arr_val.has_value());
@@ -1331,12 +1331,12 @@ endmodule
     ASSERT_EQ(ast->get_dependencies().size(), 1);
     auto inst = ast->get_dependencies()[0];
     // D = {2'b11 - 0, 2'b00} = 12; J = {12-1, 0} = {11, 0} = 44.
-    EXPECT_EQ(inst->find_parameter("D")->get_numeric_value().value().get_value(), 12);
-    EXPECT_EQ(inst->find_parameter("J")->get_numeric_value().value().get_value(), 44);
+    EXPECT_EQ(inst->find_value_parameter("D")->get_numeric_value().value().get_value(), 12);
+    EXPECT_EQ(inst->find_value_parameter("J")->get_numeric_value().value().get_value(), 44);
     // Q = {5, 0xFF} = 0x05FF: the unary second item is untouched.
-    EXPECT_EQ(inst->find_parameter("Q")->get_numeric_value().value().get_value(), 0x05FF);
+    EXPECT_EQ(inst->find_value_parameter("Q")->get_numeric_value().value().get_value(), 0x05FF);
     // H = {(4-1), 0} = {3, 0} = 12: user calls behave like replications.
-    EXPECT_EQ(inst->find_parameter("H")->get_numeric_value().value().get_value(), 12);
+    EXPECT_EQ(inst->find_value_parameter("H")->get_numeric_value().value().get_value(), 12);
 }
 
 TEST(parameter_extraction, imported_array_typedef_used_with_more_dimensions) {
@@ -1383,7 +1383,7 @@ endmodule
         {"I_SIZE", 2}, {"I_10", 1}, {"I_02", 6}
     };
     for (const auto &[name, value] : expected) {
-        auto param = ast->get_dependencies()[0]->find_parameter(name);
+        auto param = ast->get_dependencies()[0]->find_value_parameter(name);
         ASSERT_NE(param, nullptr) << name;
         ASSERT_TRUE(param->get_value().has_value()) << name;
         EXPECT_EQ(param->get_value().value().get_integer().get_value(), value) << name;

@@ -20,6 +20,7 @@
 #include "data_model/HDL/statement/hdl_statements.hpp"
 #include "frontend/analysis/system_verilog/type_engine.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "analysis/parameter_solver.hpp"
 #include "data_model/HDL/parameters/components/HDL_function_call.hpp"
 #include "data_model/HDL/parameters/components/HDL_builtin_function.hpp"
@@ -48,7 +49,7 @@ TEST(system_task, simple) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("CAST");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::rtoi);
@@ -94,7 +95,7 @@ TEST(system_task, multiple) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("CAST");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::rtoi);
@@ -108,7 +109,7 @@ TEST(system_task, multiple) {
 
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("CAST_2");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::rtoi);
@@ -157,7 +158,7 @@ TEST(system_task, clog2_of_concat_expression) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("W");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::clog2);
@@ -212,13 +213,13 @@ TEST(system_task, propagation) {
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
 
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("PARAMETER_1");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("5"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("CAST");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::rtoi);
@@ -267,13 +268,13 @@ TEST(system_task, nested) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_value_parameter>();
     p->set_name("PARAMETER_1");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     p->set_raw_value(std::make_shared<Numeric_token>("46"));
     check_params.push_back(p);
 
-    p = std::make_shared<HDL_parameter>();
+    p = std::make_shared<HDL_value_parameter>();
     p->set_name("CAST");
     p->set_type(Type_engine::create_primitive_type("implicit"));
     auto inner_call = std::make_shared<HDL_builtin_function>(HDL_builtin_function::function::ceil);
@@ -1157,14 +1158,14 @@ TEST(system_task, bits_struct_port_field_elaboration) {
     ASSERT_EQ(ast[0]->get_dependencies().size(), 1u);
     auto leaf = ast[0]->get_dependencies()[0];
     ASSERT_TRUE(leaf->has_parameter("STRIDE_WIDTH"));
-    auto stride_param = leaf->find_parameter("STRIDE_WIDTH");
+    auto stride_param = leaf->find_value_parameter("STRIDE_WIDTH");
     ASSERT_NE(stride_param, nullptr);
     auto val = stride_param->get_numeric_value();
     ASSERT_TRUE(val.has_value());
     // Correct value is $bits(logic [31:0]) = 32. Buggy behavior solves to 1.
     EXPECT_EQ(val.value().get_value(), 32);
     ASSERT_TRUE(leaf->has_parameter("PARAM_WIDTH"));
-    auto whole_param = leaf->find_parameter("PARAM_WIDTH");
+    auto whole_param = leaf->find_value_parameter("PARAM_WIDTH");
     ASSERT_NE(whole_param, nullptr);
     auto whole = whole_param->get_numeric_value();
     ASSERT_TRUE(whole.has_value());
@@ -1244,7 +1245,7 @@ endmodule
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
     ASSERT_EQ(ast->get_dependencies().size(), 1);
-    auto param = ast->get_dependencies()[0]->find_parameter("PossibleActions");
+    auto param = ast->get_dependencies()[0]->find_value_parameter("PossibleActions");
     ASSERT_NE(param, nullptr);
     EXPECT_EQ(param->get_numeric_value(), 15);
 }
@@ -1285,8 +1286,8 @@ endmodule
 
     HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
     auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-    auto v = ast->find_parameter("V");
-    auto m = ast->find_parameter("M");
+    auto v = ast->find_value_parameter("V");
+    auto m = ast->find_value_parameter("M");
     ASSERT_NE(v, nullptr);
     ASSERT_NE(m, nullptr);
     EXPECT_EQ(v->get_numeric_value(), 8);

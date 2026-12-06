@@ -15,6 +15,7 @@
 
 #include "data_model/HDL/parameters/components/HDL_function_call.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
 #include "data_model/HDL/parameters/components/token/Identifier_token.hpp"
 #include "data_model/HDL/types/resolved_type.hpp"
 #include "data_model/HDL/parameters/components/token/Numeric_token.hpp"
@@ -900,7 +901,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         call_ctx[qualified_identifier(arg_names[i])] = actual_vals[i].value();
         // An integer passed to a struct argument is read through its members
         if (const auto type = linked_->get_argument_type(arg_names[i]); type && actual_vals[i]->is_integer()) {
-            const auto argument = std::make_shared<HDL_parameter>(arg_names[i]);
+            const auto argument = std::make_shared<HDL_value_parameter>(arg_names[i]);
             argument->set_type(type);
             for (const auto &[member, value] : parameter_solver::extract_struct_fields(
                      argument, actual_vals[i].value(), qualified_identifier(arg_names[i]), call_ctx))

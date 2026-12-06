@@ -22,7 +22,7 @@
 #include "data_model/HDL/statement/hdl_statement_base.hpp"
 #include "data_model/HDL/parameters/components/Expression_base.hpp"
 
-class HDL_parameter;
+class HDL_value_parameter;
 
 class hdl_loop_statement : public hdl_statement_base {
 public:
@@ -31,12 +31,12 @@ public:
     bool equals(const hdl_statement_base& other) const override;
     std::string print() const override;
 
-    void set_init(const std::shared_ptr<HDL_parameter>& p) { init = p; }
+    void set_init(const std::shared_ptr<HDL_value_parameter>& p) { init = p; }
     void set_end_condition(const std::shared_ptr<Expression_base>& e) { end_condition = e; }
     void set_iteration(const std::shared_ptr<Expression_base>& i) { iteration = i; }
     void add_body_stmt(const std::shared_ptr<hdl_statement_base>& s) { loop_body.push_back(s); }
 
-    std::shared_ptr<HDL_parameter> get_init() const { return init; }
+    std::shared_ptr<HDL_value_parameter> get_init() const { return init; }
     std::shared_ptr<Expression_base> get_end_condition() const { return end_condition; }
     std::shared_ptr<Expression_base> get_iteration() const { return iteration; }
     const std::vector<std::shared_ptr<hdl_statement_base>>& get_body() const { return loop_body; }
@@ -49,7 +49,7 @@ public:
     }
 
 private:
-    std::shared_ptr<HDL_parameter> init;
+    std::shared_ptr<HDL_value_parameter> init;
     std::shared_ptr<Expression_base> end_condition;
     std::shared_ptr<Expression_base> iteration;
     std::vector<std::shared_ptr<hdl_statement_base>> loop_body;

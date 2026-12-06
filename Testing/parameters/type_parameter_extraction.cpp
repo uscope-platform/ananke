@@ -19,6 +19,8 @@
 #include "analysis/HDL_ast_builder_v2.hpp"
 #include "analysis/parameter_solver.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_value_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_type_parameter.hpp"
 #include "data_model/HDL/types/HDL_simple_type.hpp"
 #include "frontend/analysis/system_verilog/type_engine.hpp"
 
@@ -34,9 +36,8 @@ TEST(type_parameter_extraction, with_default) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_type_parameter>();
     p->set_name("T");
-    p->is_type_param = true;
     p->set_type(Type_engine::create_primitive_type("int"));
     check_params.push_back(p);
 
@@ -58,9 +59,8 @@ TEST(type_parameter_extraction, no_default) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_type_parameter>();
     p->set_name("T");
-    p->is_type_param = true;
     check_params.push_back(p);
 
     ASSERT_EQ(check_params.size(), parameters.size());
@@ -81,9 +81,8 @@ TEST(type_parameter_extraction, unsigned_type) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_type_parameter>();
     p->set_name("B");
-    p->is_type_param = true;
     p->set_type(Type_engine::create_primitive_type("bit"));
     check_params.push_back(p);
 
@@ -104,9 +103,8 @@ TEST(type_parameter_extraction, localparam_type) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_type_parameter>();
     p->set_name("U");
-    p->is_type_param = true;
     p->set_type(Type_engine::create_primitive_type("int"));
     check_params.push_back(p);
 
@@ -230,7 +228,7 @@ TEST(type_parameter_extraction, override_type_param) {
     ASSERT_TRUE(child->has_parameter("T"));
     auto t = child->find_parameter("T");
     ASSERT_NE(t, nullptr);
-    ASSERT_TRUE(t->is_type_param);
+    ASSERT_TRUE(t->is_type_param());
     ASSERT_TRUE(t->get_type() != nullptr);
     EXPECT_TRUE(t->get_type()->is<HDL_simple_type>());
     EXPECT_TRUE(t->get_type()->as<HDL_simple_type>().get_signed());
@@ -262,9 +260,9 @@ TEST(type_parameter_extraction, override_recomputes_dependent_param) {
     ASSERT_TRUE(child->has_parameter("T"));
     auto t_param = child->find_parameter("T");
     ASSERT_NE(t_param, nullptr);
-    ASSERT_TRUE(t_param->is_type_param);
+    ASSERT_TRUE(t_param->is_type_param());
     ASSERT_TRUE(child->has_parameter("W"));
-    auto w_param = child->find_parameter("W");
+    auto w_param = child->find_value_parameter("W");
     ASSERT_NE(w_param, nullptr);
     EXPECT_EQ(w_param->get_numeric_value(), 16);
 }
@@ -287,7 +285,7 @@ TEST(type_parameter_extraction, used_in_port_declaration) {
     for (const auto &d : resource.get_parameter_statements())
         if (d->get_name() == "T") t = d;
     ASSERT_NE(t, nullptr);
-    ASSERT_TRUE(t->is_type_param);
+    ASSERT_TRUE(t->is_type_param());
     EXPECT_TRUE(t->get_type()->is<HDL_simple_type>());
     EXPECT_TRUE(t->get_type()->as<HDL_simple_type>().get_signed());
 }
@@ -329,9 +327,8 @@ TEST(type_parameter_extraction, packed_type) {
     auto parameters = resource.get_parameter_statements();
 
     std::vector<std::shared_ptr<HDL_parameter>> check_params;
-    auto p = std::make_shared<HDL_parameter>();
+    auto p = std::make_shared<HDL_type_parameter>();
     p->set_name("T");
-    p->is_type_param = true;
     auto t = Type_engine::create_primitive_type("logic");
     t->as<HDL_simple_type>().set_packed_dimensions(
         {dimension_t{std::make_shared<Numeric_token>("31"), std::make_shared<Numeric_token>("0"), true}});
@@ -362,13 +359,12 @@ TEST(type_parameter_extraction, typed_parameter_port_after_type_parameter) {
     auto t_type = Type_engine::create_primitive_type("logic");
     t_type->as<HDL_simple_type>().set_packed_dimensions(
         {dimension_t{std::make_shared<Numeric_token>("7"), std::make_shared<Numeric_token>("0"), true}});
-    auto t = std::make_shared<HDL_parameter>();
+    auto t = std::make_shared<HDL_type_parameter>();
     t->set_name("T");
-    t->is_type_param = true;
     t->set_type(t_type);
     check_params.push_back(t);
 
-    auto x = std::make_shared<HDL_parameter>();
+    auto x = std::make_shared<HDL_value_parameter>();
     x->set_name("X");
     x->set_raw_value(std::make_shared<Numeric_token>("1"));
     x->set_type(Type_engine::create_primitive_type("int"));
@@ -404,14 +400,14 @@ TEST(type_parameter_extraction, override_type_param_of_typed_parameter) {
 
     auto child = ast_v2->get_dependencies()[0];
     ASSERT_TRUE(child->has_parameter("X"));
-    auto x = child->find_parameter("X");
+    auto x = child->find_value_parameter("X");
     ASSERT_NE(x, nullptr);
 
     // X takes the type U overrides T with, not the default of T
     auto x_type = Type_engine::create_primitive_type("logic");
     x_type->as<HDL_simple_type>().set_packed_dimensions(
         {dimension_t{std::make_shared<Numeric_token>("7"), std::make_shared<Numeric_token>("0"), true}});
-    HDL_parameter check_x;
+    HDL_value_parameter check_x;
     check_x.set_name("X");
     check_x.set_raw_value(std::make_shared<Numeric_token>("5"));
     check_x.set_type(x_type);

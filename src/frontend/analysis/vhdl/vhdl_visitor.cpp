@@ -740,7 +740,7 @@ void vhdl_visitor::finalize_generic(mgp_vh::vhdlParser::Identifier_listContext *
     pending_resolved_type = nullptr;
     route_resource_statement(base);
     for (size_t i = 1; i < ids->identifier().size(); i++) {
-        auto clone = std::make_shared<HDL_parameter>(*base);
+        auto clone = base->clone();
         clone->set_name(canon(ids->identifier(i)->getText()));
         route_resource_statement(clone);
     }
@@ -1489,7 +1489,7 @@ void vhdl_visitor::resolve_positional_instance(const std::shared_ptr<hdl_instanc
             }
             int idx = std::stoi(k.substr(4));
             if (idx < static_cast<int>(git->second.size())) {
-                auto renamed = std::make_shared<HDL_parameter>(*param);
+                auto renamed = param->clone();
                 renamed->set_name(git->second[idx]);
                 new_params.push_back(renamed);
                 changed = true;
