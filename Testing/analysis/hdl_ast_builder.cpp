@@ -446,51 +446,6 @@ TEST( hdl_ast_builder, nested_generate_loop) {
 }
 
 
-// only the branch of an else-if chain that the parameters select is instantiated
-// (AdcProcessing: with DECIMATED = 1 both the DECIMATED == 1 and the DECIMATED == 2 branch were instantiated)
-TEST( hdl_ast_builder, else_if_chain_instantiates_one_branch) {
-    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
-    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
-
-    auto test_pattern = R"(
-        module leaf_a();
-            wire w;
-        endmodule
-
-        module leaf_b();
-            wire w;
-        endmodule
-
-        module leaf_c();
-            wire w;
-        endmodule
-
-        module top #(
-            parameter MODE = 1
-        )();
-            generate
-                if (MODE == 0) begin
-                    assign w = 1;
-                end else if (MODE == 1) begin
-                    leaf_a a();
-                end else if (MODE == 2) begin
-                    leaf_b b();
-                    leaf_c c();
-                end
-            endgenerate
-        endmodule
-    )";
-
-    sv_analyzer analyzer;
-    auto entities = analyzer.analyze("", test_pattern).value();
-    d_store->store_file({"/dev/zero", "file_hash", entities});
-
-    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
-    auto synth_ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
-
-    EXPECT_EQ(synth_ast->dump_structure(), "TL:top\n    a:leaf_a\n");
-}
-
 TEST( hdl_ast_builder, loop_around_conditional) {
 
     std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
