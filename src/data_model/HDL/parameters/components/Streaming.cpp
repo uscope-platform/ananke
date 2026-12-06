@@ -44,6 +44,26 @@ std::expected<resolved_parameter, solver_errors> Streaming::evaluate(const std::
     int64_t total_width = 0;
     for (const auto &comp : components) {
         auto v = comp->evaluate(context, expected_type);
+        if (v.has_value() && v.value().is_int_array()) {
+            // an unpacked struct is streamed member by member, an array member element by element
+            auto struct_t = comp->resolve_expression_type(context, expected_type);
+            if (!struct_t || struct_t->struct_sizes.empty()) return std::unexpected{missing_value};
+            const auto flat = v.value().get_int_array().by_index();
+            size_t at = 0;
+            for (const auto &member : struct_t->struct_sizes) {
+                uint64_t count = 1;
+                for (auto n : member.unpacked_sizes) count *= n;
+                const auto member_width = static_cast<int64_t>(packed_width(member.packed_sizes));
+                for (uint64_t c = 0; c < count; ++c) {
+                    if (at >= flat.size()) return std::unexpected{missing_value};
+                    values.push_back(flat[at++]);
+                    widths.push_back(member_width);
+                    total_width += member_width;
+                }
+            }
+            if (at != flat.size()) return std::unexpected{missing_value};
+            continue;
+        }
         if (!v.has_value() || !v.value().is_integer()) return std::unexpected{missing_value};
         auto raw = v.value().get_integer();
         int64_t w = 0;

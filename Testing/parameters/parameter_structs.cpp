@@ -1421,3 +1421,35 @@ TEST(parameter_extraction, packed_array_of_structs_member) {
         EXPECT_EQ(defaults.at(qualified_identifier(name)).get_integer().get_value(), value) << name;
     }
 }
+
+// an unpacked struct streams member by member, an array member element by element
+TEST(parameter_extraction, streaming_unpacked_struct_with_array_member) {
+    auto test_pattern = R"(
+        module top #()();
+            typedef struct {
+                struct packed { logic [7:0] l; logic [7:0] m; } c;
+                logic [7:0] b;
+                logic [7:0] t;
+                logic [7:0] d [3];
+            } s_t;
+            parameter s_t X = '{t: 1, default: 0};
+            localparam logic [55:0] M = {>>{X}};
+            localparam C = $countones(($bits(s_t))'({>>{X}}));
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
+
+    // c = 16 bits, b = 8, t = 8 (1), d = 3 x 8: t sits above the 24 bits of d
+    auto m = ast->find_value_parameter("M");
+    ASSERT_NE(m, nullptr);
+    EXPECT_EQ(m->get_numeric_value(), 1 << 24);
+    auto c = ast->find_value_parameter("C");
+    ASSERT_NE(c, nullptr);
+    EXPECT_EQ(c->get_numeric_value(), 1);
+}
