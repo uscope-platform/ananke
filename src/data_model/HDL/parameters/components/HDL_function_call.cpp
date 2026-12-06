@@ -25,6 +25,7 @@
 #include "data_model/HDL/types/HDL_enum_type.hpp"
 #include "data_model/HDL/types/HDL_union_type.hpp"
 #include "analysis/type_cast_engine.hpp"
+#include "data_model/HDL/types/packed_select.hpp"
 
 #include "analysis/loop_solver.hpp"
 #include "analysis/parameter_solver.hpp"
@@ -90,6 +91,94 @@ void HDL_function_call::truncate_to_target(resolved_parameter &value, const vari
     value = resolved_parameter(result);
 }
 
+bool HDL_function_call::is_variable_result(
+    const std::map<std::string, variable_target> &variable_targets, const std::string &fcn_name,
+    const std::shared_ptr<hdl_type> &rt) {
+    if (!rt || !rt->is<HDL_simple_type>() || rt->as<HDL_simple_type>().get_real()) return false;
+    const auto result = variable_targets.find(fcn_name);
+    return result != variable_targets.end() && result->second.shape && result->second.shape->unpacked_sizes.size() <= 1;
+}
+
+std::optional<int64_t> HDL_function_call::declared_packed_width(
+    const std::map<std::string, variable_target> &variable_targets, const std::string &name) {
+    const auto found = variable_targets.find(name);
+    if (found == variable_targets.end() || !found->second.shape || found->second.shape->packed_sizes.empty())
+        return std::nullopt;
+    const auto width = packed_width(found->second.shape->packed_sizes);
+    if (width == 0 || width > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) return std::nullopt;
+    return static_cast<int64_t>(width);
+}
+
+void HDL_function_call::write_selected(
+    const qualified_identifier &target,
+    const variable_target &variable,
+    const std::vector<int64_t> &indices,
+    const resolved_parameter &value,
+    std::map<qualified_identifier, resolved_parameter> &ctx
+) {
+    if (!variable.shape || !value.is_integer()) return;
+    const auto &shape = *variable.shape;
+    const size_t unpacked = shape.unpacked_sizes.size();
+    const auto width = static_cast<int64_t>(packed_width(shape));
+    // An integer of the variable's own width and sign, 0 until written
+    auto zero = [&] {
+        hdl_integer result;
+        result.set_size(width);
+        result.set_signed(variable.is_signed);
+        return result;
+    };
+    // The element with the part the indices pick replaced by the value
+    auto merge = [&](const hdl_integer &current, std::span<const int64_t> part) -> std::optional<hdl_integer> {
+        const auto field = select_packed(shape, part);
+        if (!field) return std::nullopt;
+        const wide_integer field_mask = hdl_integer::width_mask(field->width).to_wide();
+        const wide_integer merged = (current.bits(width) & ~(field_mask << field->offset)) |
+                                    ((value.get_integer().to_wide() & field_mask) << field->offset);
+        hdl_integer result;
+        result.set_value(merged);
+        result.set_size(width);
+        result.set_signed(variable.is_signed);
+        resolved_parameter converted(result);
+        truncate_to_target(converted, variable);
+        return converted.get_integer();
+    };
+
+    if (unpacked == 0) {
+        hdl_integer current = zero();
+        if (const auto it = ctx.find(target); it != ctx.end() && it->second.is_integer())
+            current = it->second.get_integer();
+        if (const auto merged = merge(current, indices)) ctx[target] = resolved_parameter(*merged);
+        return;
+    }
+
+    if (indices.size() < unpacked) return;
+    array_value<hdl_integer> array;
+    if (const auto it = ctx.find(target); it != ctx.end() && it->second.is_int_array() &&
+                                          it->second.get_int_array().rank() == unpacked) {
+        array = it->second.get_int_array();
+    } else {
+        // The elements stay in the order of their indices, whichever way the dimension is declared, as the
+        // arrays of the other values do
+        std::vector<array_range> dimensions;
+        for (size_t i = 0; i < unpacked; ++i)
+            dimensions.push_back({std::min(shape.unpacked_left[i], shape.unpacked_right[i]),
+                                  std::max(shape.unpacked_left[i], shape.unpacked_right[i])});
+        array = array_value<hdl_integer>(dimensions, zero());
+    }
+    const std::span<const int64_t> all(indices);
+    const auto element = all.first(unpacked);
+    const auto current = array.at(element);
+    if (!current) return;
+    if (indices.size() == unpacked) {
+        array.set(element, value.get_integer());
+    } else {
+        const auto merged = merge(*current, all.subspan(unpacked));
+        if (!merged) return;
+        array.set(element, *merged);
+    }
+    ctx[target] = resolved_parameter(array);
+}
+
 // Applies one assignment target: the function-name, struct-field and
 // general branches of the former inline chain (early `continue`s become
 // early `return`s). Shared by single-target statements and, per member, by
@@ -97,160 +186,156 @@ void HDL_function_call::truncate_to_target(resolved_parameter &value, const vari
 void HDL_function_call::apply_member_assignment(
     const std::string &fcn_name,
     const qualified_identifier &target,
-    const std::shared_ptr<Expression_base> &index,
+    const std::vector<std::shared_ptr<Expression_base>> &indices,
     const std::shared_ptr<Expression_base> &value_expr,
     const std::expected<resolved_parameter, solver_errors> &val,
     std::map<qualified_identifier, resolved_parameter> &ctx,
-    std::map<int64_t, hdl_integer> &value_map,
-    std::map<int64_t, int64_t> &size_map,
     const std::shared_ptr<hdl_type> &rt,
-    const std::optional<resolved_type> &expected_type
+    const std::optional<resolved_type> &expected_type,
+    const std::map<std::string, variable_target> &variable_targets
 ) {
+    // The slots of a result that is an array or a struct, and members, take the last select as their index
+    const std::shared_ptr<Expression_base> index = indices.empty() ? nullptr : indices.back();
+    // Values of the selects, nothing when one of them is not known
+    auto select_values = [&]() -> std::optional<std::vector<int64_t>> {
+        std::vector<int64_t> values;
+        for (const auto &expression : indices) {
+            auto value = expression ? expression->evaluate(ctx, expected_type)
+                                    : std::unexpected{missing_value};
+            if (!value.has_value() || !value.value().is_integer()) return std::nullopt;
+            values.push_back(value.value().get_integer().get_value());
+        }
+        return values;
+    };
+    if (target.get_instance().empty() && target.get_name() == fcn_name &&
+        is_variable_result(variable_targets, fcn_name, rt) && !indices.empty()) {
+        // A part of the result is written like a part of any other variable
+        if (!val.has_value()) return;
+        if (const auto selected = select_values())
+            write_selected(target, variable_targets.at(fcn_name), *selected, val.value(), ctx);
+        return;
+    }
+    if (target.get_instance().empty() && target.get_name() == fcn_name && indices.empty() && val.has_value() &&
+        val->is_int_array() && is_variable_result(variable_targets, fcn_name, rt) &&
+        variable_targets.at(fcn_name).is_array) {
+        // A whole array takes the type of the result, element by element
+        const auto &variable = variable_targets.at(fcn_name);
+        std::vector<hdl_integer> elements;
+        for (const auto &element : val->get_int_array().first_row()) {
+            resolved_parameter converted(element);
+            truncate_to_target(converted, variable);
+            elements.push_back(converted.get_integer());
+        }
+        ctx[target] = resolved_parameter(array_value<hdl_integer>::from_list(elements));
+        return;
+    }
     if (target.get_instance().empty() && target.get_name() == fcn_name) {
         if (returns_real(rt)) {
-            // A real result has no bits to place in the return slots: it is
-            // kept as a variable named after the function.
+            // A real result has no bits: it is kept as a variable named after the function.
             if (!val.has_value() || index) return;
             if (val->is_real()) ctx[target] = val.value();
             else if (val->is_integer()) ctx[target] = resolved_parameter(val->get_integer().to_double());
             return;
         }
-        // The function name is also a variable the body can read back. After
-        // a write that does not give it a whole integer it reads as unknown.
-        if (val.has_value() && !index && val->is_integer()) ctx[target] = val.value();
-        else ctx.erase(target);
         if (!val.has_value()) {
-            // return <struct-local>: the whole struct was never
-            // entered as one value, but its per-field assigns live in
-            // ctx under instance keys — pack the still-missing return
-            // slots from them (direct funcname.field assigns win).
+            // return <struct-local>: the whole struct was never entered as one value, but its per-field
+            // assigns live in ctx under instance keys, so the members of the result are taken from them
+            // (direct funcname.field assigns win).
             if (!index && rt && rt->is<HDL_struct_type>() &&
                 value_expr && value_expr->is<Identifier_token>()) {
                 const auto &rid = value_expr->as<Identifier_token>().get_value();
                 if (rid.is_bare() && rid.get_name() != fcn_name) {
-                    const auto &members = rt->as<HDL_struct_type>().member;
-                    for (size_t i = 0; i < members.size(); ++i) {
-                        const int64_t midx = static_cast<int64_t>(i);
-                        if (value_map.contains(midx)) continue;
-                        qualified_identifier fkey(members[i].name);
-                        fkey.set_instance_prefix({rid.get_name()});
-                        auto fit = ctx.find(fkey);
-                        if (fit == ctx.end()) continue;
-                        if (fit->second.is_integer()) {
-                            value_map[midx] = fit->second.get_integer();
-                            size_map[midx] = HDL_function_call::declared_member_width(
-                                members[i].type, ctx, fit->second.get_integer().get_size());
-                        } else if (fit->second.is_int_array()) {
-                            auto slice = fit->second.get_int_array().first_row();
-                            if (slice.empty()) continue;
-                            value_map[midx] = slice[0];
-                            size_map[midx] = 0;
+                    for (const auto &member : rt->as<HDL_struct_type>().member) {
+                        qualified_identifier result_key(member.name);
+                        result_key.set_instance_prefix({fcn_name});
+                        if (ctx.contains(result_key)) continue;
+                        qualified_identifier local_key(member.name);
+                        local_key.set_instance_prefix({rid.get_name()});
+                        const auto field = ctx.find(local_key);
+                        if (field == ctx.end()) continue;
+                        if (field->second.is_integer()) {
+                            auto value = field->second.get_integer();
+                            value.set_size(declared_member_width(member.type, ctx, value.get_size()));
+                            ctx[result_key] = resolved_parameter(value);
+                        } else if (field->second.is_int_array()) {
+                            const auto first = field->second.get_int_array().first_row();
+                            if (!first.empty()) ctx[result_key] = resolved_parameter(first[0]);
                         }
                     }
                 }
+                return;
             }
+            ctx.erase(target);
             return;
         }
-        int64_t idx = 0;
-        if (index) {
-            auto idx_res = index->evaluate(ctx, expected_type);
-            if (!idx_res.has_value() || !idx_res.value().is_integer()) return;
-            idx = idx_res.value().get_integer().get_value();
-        }
-        if (val.value().is_integer()) {
-            value_map[idx] = val.value().get_integer();
-            size_map[idx] = val.value().get_integer().get_size();
-        } else if (val.value().is_int_array()) {
-            auto slice = val.value().get_int_array().first_row();
+        if (val->is_integer() && !index) {
+            ctx[target] = val.value();
+        } else if (val->is_int_array()) {
+            const auto slice = val->get_int_array().first_row();
             if (slice.empty()) {
                 spdlog::warn("Empty array value in function body assignment, defaulting to 0");
                 return;
             }
             if (rt && rt->is<HDL_struct_type>()) {
-                value_map[idx] = slice[0];
-                size_map[idx] = 0;
+                ctx[target] = resolved_parameter(slice[0]);
                 return;
             }
-            std::optional<resolved_type> return_type;
-            if (!index && rt && rt->is<HDL_simple_type>()) return_type = rt->evaluate_type(ctx);
-            if (return_type && return_type->unpacked_sizes.size() == 1) {
-                // Returning a whole unpacked array: every element keeps its own
-                // slot, converted to the declared element type.
-                const bool is_signed = rt->as<HDL_simple_type>().get_signed();
-                const uint64_t width = return_type->packed_sizes.empty() ? 0 : packed_width(*return_type);
-                value_map.clear();
-                size_map.clear();
-                for (size_t i = 0; i < slice.size(); ++i) {
-                    hdl_integer element = slice[i];
-                    if (width > 0) {
-                        element = is_signed ? type_cast_engine::to_signed(element, width)
-                                            : type_cast_engine::to_unsigned(element, width);
-                    }
-                    value_map[static_cast<int64_t>(i)] = element;
-                    size_map[static_cast<int64_t>(i)] = element.get_size();
-                }
-            } else {
-                hdl_integer packed = 0;
-                int64_t shift = 0;
-                for (const auto &e : slice) {
-                    packed = packed | (e.truncate_to(e.get_size()) << hdl_integer(shift));
-                    shift += e.get_size();
-                }
-                value_map[idx] = packed;
-                size_map[idx] = packed.get_size();
+            // Anything that is not a one dimensional array result is one packed value
+            hdl_integer packed = 0;
+            int64_t shift = 0;
+            for (const auto &e : slice) {
+                packed = packed | (e.truncate_to(e.get_size()) << hdl_integer(shift));
+                shift += e.get_size();
             }
+            ctx[target] = resolved_parameter(packed);
+        } else if (val->is_integer()) {
+            // An element of a result that has no declared shape: the result is an array that grows
+            auto idx_res = index->evaluate(ctx, expected_type);
+            if (!idx_res.has_value() || !idx_res.value().is_integer()) return;
+            const auto position = idx_res.value().get_integer().get_value();
+            constexpr int64_t MAX_FUNCTION_RETURN_INDEX = 1'000'000;
+            if (position < 0 || position >= MAX_FUNCTION_RETURN_INDEX) return;
+            std::vector<hdl_integer> elements;
+            if (const auto current = ctx.find(target); current != ctx.end() && current->second.is_int_array())
+                elements = current->second.get_int_array().first_row();
+            elements.resize(std::max(elements.size(), static_cast<size_t>(position) + 1));
+            elements[static_cast<size_t>(position)] = val->get_integer();
+            ctx[target] = resolved_parameter(array_value<hdl_integer>::from_list(elements));
         }
     } else if (rt && rt->is<HDL_struct_type>() && target.get_instance().size() == 1 && target.get_instance().front() == fcn_name) {
+        // A member of the struct result is a variable of its own, named after the function
         ctx.erase(qualified_identifier(fcn_name));
         if (!val.has_value()) return;
-        std::string field_name = target.get_name();
-        const auto& members = rt->as<HDL_struct_type>().member;
-        for (size_t i = 0; i < members.size(); ++i) {
-            if (members[i].name == field_name) {
-                int64_t idx = static_cast<int64_t>(i);
-                if (index) {
-                    auto idx_res = index->evaluate(ctx, expected_type);
-                    if (!idx_res.has_value() || !idx_res.value().is_integer()) return;
-                    idx = idx_res.value().get_integer().get_value();
+        for (const auto &member : rt->as<HDL_struct_type>().member) {
+            if (member.name != target.get_name()) continue;
+            if (val.value().is_integer()) {
+                auto value = val.value().get_integer();
+                // Packed at the declared member width so producer and consumer (extract_struct_fields) agree
+                if (!index) value.set_size(declared_member_width(member.type, ctx, value.get_size()));
+                ctx[target] = resolved_parameter(value);
+            } else if (val.value().is_int_array()) {
+                const auto slice = val.value().get_int_array().first_row();
+                if (slice.empty()) {
+                    spdlog::warn("Empty array value in function body assignment, defaulting to 0");
+                    return;
                 }
-                if (val.value().is_integer()) {
-                    value_map[idx] = val.value().get_integer();
-                    // Pack at the declared member width so producer and
-                    // consumer (extract_struct_fields) agree; indexed
-                    // member assignments keep the previous behavior.
-                    if (index) {
-                        size_map[idx] = val.value().get_integer().get_size();
-                    } else {
-                        size_map[idx] = HDL_function_call::declared_member_width(
-                            members[i].type, ctx, val.value().get_integer().get_size());
-                    }
-                } else if (val.value().is_int_array()) {
-                    auto slice = val.value().get_int_array().first_row();
-                    if (slice.empty()) {
-                        spdlog::warn("Empty array value in function body assignment, defaulting to 0");
-                        return;
-                    }
-                    value_map[idx] = slice[0];
-                    size_map[idx] = 0;
-                }
-                break;
+                ctx[target] = resolved_parameter(slice[0]);
             }
+            break;
         }
     } else {
         if (!val.has_value()) return;
-        if (index) {
-            auto idx_res = index->evaluate(ctx, expected_type);
-            if (!idx_res.has_value() || !idx_res.value().is_integer()) return;
-            if (!val.value().is_integer()) return;
-            array_value<hdl_integer> arr;
-            auto it = ctx.find(target);
-            if (it != ctx.end() && it->second.is_int_array())
-                arr = it->second.get_int_array();
-            arr.write_growing(idx_res.value().get_integer().get_value(), val.value().get_integer());
-            ctx[target] = resolved_parameter(arr);
-        } else {
-            ctx[target] = val.value();
+        if (!indices.empty() && target.get_instance().empty()) {
+            if (const auto shape = variable_targets.find(target.get_name());
+                shape != variable_targets.end() && shape->second.shape) {
+                if (const auto selected = select_values())
+                    write_selected(target, shape->second, *selected, val.value(), ctx);
+                return;
+            }
         }
+        // An element of something that has no declared shape has nowhere to go
+        if (index) return;
+        ctx[target] = val.value();
     }
 }
 
@@ -262,21 +347,19 @@ void HDL_function_call::apply_member_assignment(
 void HDL_function_call::apply_concat_assignment(
     const std::string &fcn_name,
     const std::vector<qualified_identifier> &targets,
-    const std::vector<std::shared_ptr<Expression_base>> &indices,
+    const std::vector<std::vector<std::shared_ptr<Expression_base>>> &indices,
     const std::vector<concat_member_select> &selects,
     const std::shared_ptr<Expression_base> &value_expr,
     const std::expected<resolved_parameter, solver_errors> &val,
     std::map<qualified_identifier, resolved_parameter> &ctx,
-    std::map<int64_t, hdl_integer> &value_map,
-    std::map<int64_t, int64_t> &size_map,
     const std::shared_ptr<hdl_type> &rt,
     const std::optional<resolved_type> &expected_type,
-    const std::map<std::string, int64_t> &local_widths
+    const std::map<std::string, variable_target> &variable_targets
 ) {
     auto record_whole = [&](size_t i) {
-        std::shared_ptr<Expression_base> index = i < indices.size() ? indices[i] : nullptr;
-        apply_member_assignment(fcn_name, targets[i], index, value_expr, val, ctx,
-                                value_map, size_map, rt, expected_type);
+        static const std::vector<std::shared_ptr<Expression_base>> no_indices;
+        apply_member_assignment(fcn_name, targets[i], i < indices.size() ? indices[i] : no_indices, value_expr, val, ctx,
+                                rt, expected_type, variable_targets);
     };
     bool warned = false;
     auto warn_once = [&](const std::string &what) {
@@ -300,8 +383,7 @@ void HDL_function_call::apply_concat_assignment(
         } else if (value_expr && value_expr->is<Identifier_token>()) {
             const auto &rid = value_expr->as<Identifier_token>().get_value();
             if (rid.is_bare()) {
-                auto hit = local_widths.find(rid.get_name());
-                if (hit != local_widths.end()) native = hit->second;
+                if (const auto width = declared_packed_width(variable_targets, rid.get_name())) native = *width;
             }
         }
         if (native < 0) {
@@ -377,8 +459,7 @@ void HDL_function_call::apply_concat_assignment(
             }
             continue;
         }
-        std::shared_ptr<Expression_base> index = i < indices.size() ? indices[i] : nullptr;
-        if (index) {
+        if (i < indices.size() && !indices[i].empty()) {
             // Single-bit select: width 1 by language rule, recorded through
             // the existing index path exactly like a single assignment.
             measures[i].width = 1;
@@ -396,9 +477,8 @@ void HDL_function_call::apply_concat_assignment(
             }
             continue;
         }
-        auto hit = local_widths.find(target.get_name());
-        if (hit != local_widths.end()) {
-            measures[i].width = hit->second;
+        if (const auto width = declared_packed_width(variable_targets, target.get_name())) {
+            measures[i].width = *width;
             measures[i].bare = true;
             continue;
         }
@@ -597,11 +677,8 @@ bool HDL_function_call::walk_body(
     const std::string &fcn_name,
     const std::vector<std::shared_ptr<hdl_statement_base>> &stmts,
     std::map<qualified_identifier, resolved_parameter> &ctx,
-    std::map<int64_t, hdl_integer> &value_map,
-    std::map<int64_t, int64_t> &size_map,
     const std::shared_ptr<hdl_type> &rt,
     const std::optional<resolved_type> &expected_type,
-    const std::map<std::string, int64_t> &local_widths,
     const std::map<std::string, variable_target> &variable_targets
 ) {
     for (const auto &stmt : stmts) {
@@ -612,33 +689,33 @@ bool HDL_function_call::walk_body(
             // Single-target fast path (all existing producers): identical
             // behavior to the former scalar fields.
             static const qualified_identifier no_target;
-            static const std::shared_ptr<Expression_base> no_index;
             const auto &targets = asgn->get_targets();
-            const auto &indices = asgn->get_indices();
+            const auto &indices = asgn->get_index_lists();
             bool has_bounds = false;
             for (const auto &sel : asgn->get_member_selects()) {
                 if (sel.has_bounds()) { has_bounds = true; break; }
             }
             if (targets.size() > 1 || has_bounds) {
                 apply_concat_assignment(fcn_name, targets, indices, asgn->get_member_selects(), asgn->get_value(), val, ctx,
-                                        value_map, size_map, rt, expected_type, local_widths);
+                                        rt, expected_type, variable_targets);
                 continue;
             }
             const qualified_identifier &target = targets.empty() ? no_target : targets.front();
-            const std::shared_ptr<Expression_base> &index = indices.empty() ? no_index : indices.front();
+            const auto &index_list = asgn->get_index_list(0);
             const auto instance = target.get_instance();
             if (val.has_value() && instance.size() <= 1) {
                 // Struct members are recorded as "variable.member"
                 const auto key = instance.empty() ? target.get_name() : instance.front() + "." + target.get_name();
                 if (auto shape = variable_targets.find(key); shape != variable_targets.end()) {
-                    convert_to_target(val.value(), shape->second, index != nullptr);
-                    // An index selects an element only in an array.
-                    if (!index || shape->second.is_array)
+                    convert_to_target(val.value(), shape->second, !index_list.empty());
+                    // A select picks an element only of an array, and then only with an index for each of its dimensions
+                    const size_t element_selects = shape->second.shape ? shape->second.shape->unpacked_sizes.size() : 1;
+                    if (index_list.empty() || (shape->second.is_array && index_list.size() == element_selects))
                         truncate_to_target(val.value(), shape->second);
                 }
             }
-            apply_member_assignment(fcn_name, target, index, asgn->get_value(), val, ctx,
-                                    value_map, size_map, rt, expected_type);
+            apply_member_assignment(fcn_name, target, index_list, asgn->get_value(), val, ctx,
+                                    rt, expected_type, variable_targets);
             if (asgn->get_return()) return true;
         } else if (auto loop = std::dynamic_pointer_cast<hdl_loop_statement>(stmt)) {
             if (!loop->get_init()) {
@@ -650,10 +727,10 @@ bool HDL_function_call::walk_body(
             for (auto &idx : indices) {
                 auto loop_ctx = ctx;
                 loop_ctx[loop_var] = resolved_parameter(idx);
-                const bool returned = walk_body(fcn_name, loop->get_body(), loop_ctx, value_map, size_map, rt, expected_type, local_widths, variable_targets);
+                const bool returned = walk_body(fcn_name, loop->get_body(), loop_ctx, rt, expected_type, variable_targets);
                 // Scalar updates (locals, accumulators) must survive into
                 // later iterations: loop_ctx is per-iteration scratch, while
-                // return-target writes already persist via value_map. Only
+                // return-target writes already persist in the call context. Only
                 // the loop variable itself is iteration-scoped.
                 for (const auto &[key, val] : loop_ctx) {
                     if (key == loop_var) continue;
@@ -675,7 +752,7 @@ bool HDL_function_call::walk_body(
                                  MAX_SEQUENTIAL_ITERATIONS);
                     break;
                 }
-                if (walk_body(fcn_name, while_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths, variable_targets))
+                if (walk_body(fcn_name, while_loop->get_body(), ctx, rt, expected_type, variable_targets))
                     return true;
                 iteration_count++;
             }
@@ -690,7 +767,7 @@ bool HDL_function_call::walk_body(
                 reps = MAX_SEQUENTIAL_ITERATIONS;
             }
             for (int64_t i = 0; i < reps; i++) {
-                if (walk_body(fcn_name, repeat_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths, variable_targets))
+                if (walk_body(fcn_name, repeat_loop->get_body(), ctx, rt, expected_type, variable_targets))
                     return true;
             }
         } else if (auto do_loop = std::dynamic_pointer_cast<hdl_do_while_statement>(stmt)) {\
@@ -701,7 +778,7 @@ bool HDL_function_call::walk_body(
                                  MAX_SEQUENTIAL_ITERATIONS);
                     break;
                 }
-                if (walk_body(fcn_name, do_loop->get_body(), ctx, value_map, size_map, rt, expected_type, local_widths, variable_targets))
+                if (walk_body(fcn_name, do_loop->get_body(), ctx, rt, expected_type, variable_targets))
                     return true;
                 iteration_count++;
                 if (do_loop->get_end_condition()) {
@@ -719,14 +796,14 @@ bool HDL_function_call::walk_body(
                     auto result = branch.condition->evaluate(ctx, expected_type);
                     if (result.has_value() && result.value().is_integer() && result.value().get_integer() != 0) {
                         matched = true;
-                        if (walk_body(fcn_name, branch.body, ctx, value_map, size_map, rt, expected_type, local_widths, variable_targets))
+                        if (walk_body(fcn_name, branch.body, ctx, rt, expected_type, variable_targets))
                             return true;
                         break;
                     }
                 }
             }
             if (!matched &&
-                walk_body(fcn_name, cond->get_else_body(), ctx, value_map, size_map, rt, expected_type, local_widths, variable_targets))
+                walk_body(fcn_name, cond->get_else_body(), ctx, rt, expected_type, variable_targets))
                 return true;
         }
     }
@@ -748,7 +825,13 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     actual_vals.reserve(arg_names.size());
     for (size_t i = 0; i < arg_names.size(); ++i) {
         if (matched[i]) {
-            auto v = matched[i]->evaluate(context, expected_type);
+            // A literal such as '{1, 2} has no shape of its own: it takes the one of the argument it is passed to
+            std::optional<resolved_type> actual_type = expected_type;
+            if (const auto declared = linked_->get_argument_type(arg_names[i]); declared && declared->is<HDL_simple_type>()) {
+                if (auto shape = declared->evaluate_type(context); shape && !shape->unpacked_sizes.empty())
+                    actual_type = shape;
+            }
+            auto v = matched[i]->evaluate(context, actual_type);
             if (v.has_value() && v.value().is_integer()) {
                 // Width lift: the old substitution grafted the actual NODE,
                 // so body truncation saw the node's resolved width (unsized
@@ -842,19 +925,6 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         }
     }
 
-    // 4. Declared widths of function locals, for unpacking bare concatenation
-    // members (`{a, b} = v` needs `a`/`b` widths; no types are visible
-    // inside the walk itself). Unresolvable types stay absent = unmeasurable.
-    std::map<std::string, int64_t> local_widths;
-    for (const auto &local : linked_->get_local_variables()) {
-        if (!local || !local->get_type()) continue;
-        auto resolved = local->get_type()->evaluate_type(call_ctx);
-        if (!resolved || resolved->packed_sizes.empty()) continue;
-        uint64_t width = packed_width(*resolved);
-        if (width == 0 || width > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) continue;
-        local_widths[local->get_name()] = static_cast<int64_t>(width);
-    }
-
     // Scalar variables an assignment converts into, by name. Composite and
     // still unresolved types are left out.
     std::map<std::string, variable_target> variable_targets;
@@ -876,6 +946,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
             "", "implicit", "bit", "logic", "reg", "byte", "shortint", "int", "longint", "integer", "time"};
         auto &target = variable_targets[name];
         target = {width, simple.get_signed()};
+        target.shape = *resolved;
         target.is_array = !resolved->unpacked_sizes.empty();
         target.exact_width = integral_names.contains(simple.get_type_name())
             && !(resolved->packed_sizes.empty() && simple.get_type_name().empty() && !simple.get_signed());
@@ -905,14 +976,12 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     else if (!returns_real(linked_->get_return_type())) record_variable(function_name, linked_->get_return_type());
 
     // 5. Walk the SHARED definition body read-only. Nothing here writes
-    // through linked_: per-site state lives in call_ctx and the maps below.
-    std::map<int64_t, hdl_integer> value_map;
-    std::map<int64_t, int64_t> size_map;
+    // through linked_: per-site state lives in call_ctx.
     const bool real_result = returns_real(linked_->get_return_type());
     // Only the body may define the result, never a caller name that matches.
     call_ctx.erase(qualified_identifier(function_name));
-    walk_body(function_name, linked_->get_body(), call_ctx, value_map, size_map, linked_->get_return_type(), expected_type,
-              local_widths, variable_targets);
+    walk_body(function_name, linked_->get_body(), call_ctx, linked_->get_return_type(), expected_type,
+              variable_targets);
 
     if (real_result) {
         auto result = call_ctx.find(qualified_identifier(function_name));
@@ -920,23 +989,38 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         return result->second;
     }
 
-    if (value_map.empty()) return std::unexpected{missing_value};
-
-    constexpr int64_t MAX_FUNCTION_RETURN_INDEX = 1'000'000;
-    int64_t max_key = value_map.rbegin()->first;
-    if (max_key < 0) max_key = 0;
-    if (max_key >= MAX_FUNCTION_RETURN_INDEX) {
-        spdlog::warn("Function return index {} exceeds the maximum supported size of {}, clamping", value_map.rbegin()->first, MAX_FUNCTION_RETURN_INDEX);
-        max_key = MAX_FUNCTION_RETURN_INDEX - 1;
-    }
-    size_t max_idx = static_cast<size_t>(max_key + 1);
-    std::vector<hdl_integer> values(max_idx);
-    std::vector<int64_t> sizes(max_idx);
-    for (auto &[idx, val] : value_map) {
-        if (idx >= 0 && static_cast<size_t>(idx) < max_idx) {
-            values[idx] = val;
-            sizes[idx] = size_map[idx];
+    // The result is the variable named after the function, or for a struct the variables of its members.
+    // `values` and `sizes` are the elements of the result, in order, when it is more than one value.
+    std::vector<hdl_integer> values;
+    std::vector<int64_t> sizes;
+    const auto return_type = linked_->get_return_type();
+    if (return_type && return_type->is<HDL_struct_type>()) {
+        const auto &members = return_type->as<HDL_struct_type>().member;
+        bool any = false;
+        values.resize(members.size());
+        sizes.assign(members.size(), 0);
+        for (size_t i = 0; i < members.size(); ++i) {
+            qualified_identifier key(members[i].name);
+            key.set_instance_prefix({function_name});
+            const auto field = call_ctx.find(key);
+            if (field == call_ctx.end() || !field->second.is_integer()) continue;
+            any = true;
+            values[i] = field->second.get_integer();
+            sizes[i] = declared_member_width(members[i].type, call_ctx, values[i].get_size());
         }
+        if (!any) {
+            values.clear();
+            sizes.clear();
+        }
+    }
+    if (values.empty()) {
+        const auto result = call_ctx.find(qualified_identifier(function_name));
+        if (result == call_ctx.end()) return std::unexpected{missing_value};
+        if (result->second.is_integer()) return result->second;
+        if (!result->second.is_int_array()) return std::unexpected{missing_value};
+        values = result->second.get_int_array().first_row();
+        for (const auto &element : values) sizes.push_back(element.get_size());
+        if (values.empty()) return std::unexpected{missing_value};
     }
 
     if (values.size() == 1) {

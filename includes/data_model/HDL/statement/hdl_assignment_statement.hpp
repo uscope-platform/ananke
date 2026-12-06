@@ -42,7 +42,9 @@ public:
 
     void set_index(const std::shared_ptr<Expression_base>& idx) { lvalue.set_index(idx); }
     void set_indices(const std::vector<std::shared_ptr<Expression_base>>& idxs) { lvalue.set_indices(idxs); }
-    const std::vector<std::shared_ptr<Expression_base>> &get_indices() const { return lvalue.get_indices(); }
+    void set_index_lists(const std::vector<std::vector<std::shared_ptr<Expression_base>>>& lists) { lvalue.set_index_lists(lists); }
+    const std::vector<std::shared_ptr<Expression_base>> &get_index_list(size_t i) const { return lvalue.get_index_list(i); }
+    const std::vector<std::vector<std::shared_ptr<Expression_base>>> &get_index_lists() const { return lvalue.get_index_lists(); }
 
     void set_member_selects(const std::vector<concat_member_select> &sels) { lvalue.set_member_selects(sels); }
     const std::vector<concat_member_select> &get_member_selects() const { return lvalue.get_member_selects(); }

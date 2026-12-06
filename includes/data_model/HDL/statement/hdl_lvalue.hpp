@@ -42,9 +42,11 @@ struct concat_member_select {
 // The write side of an assignment, shared by every statement that drives a
 // target (function/procedural assignments, continuous assigns).
 //
-// Write targets are parallel with indices (an index entry may be null).
-// Concatenation lvalues record every member; every other producer records
-// exactly one. The factory always populates both vectors.
+// Write targets are parallel with index lists: the expressions of the `[...]`
+// selects written after a target, in order (`a[1][2]` is the list {1, 2}).
+// A target with no select has an empty list. Concatenation lvalues record
+// every member; every other producer records exactly one. The factory always
+// populates both vectors.
 class hdl_lvalue {
 public:
     void set_target(const std::string& n) { targets = {qualified_identifier(n)}; }
@@ -52,9 +54,22 @@ public:
     void set_targets(const std::vector<qualified_identifier>& qs) { targets = qs; }
     [[nodiscard]] const std::vector<qualified_identifier> &get_targets() const { return targets; }
 
-    void set_index(const std::shared_ptr<Expression_base>& idx) { indices = {idx}; }
-    void set_indices(const std::vector<std::shared_ptr<Expression_base>>& idxs) { indices = idxs; }
-    [[nodiscard]] const std::vector<std::shared_ptr<Expression_base>> &get_indices() const { return indices; }
+    // One select of the single target
+    void set_index(const std::shared_ptr<Expression_base>& idx) {
+        index_lists = {idx ? index_list_t{idx} : index_list_t{}};
+    }
+    // One select for each target, null for none
+    void set_indices(const std::vector<std::shared_ptr<Expression_base>>& idxs) {
+        index_lists.clear();
+        for (const auto &idx : idxs) index_lists.push_back(idx ? index_list_t{idx} : index_list_t{});
+    }
+    void set_index_lists(const std::vector<std::vector<std::shared_ptr<Expression_base>>>& lists) { index_lists = lists; }
+    // The selects of target i, empty when it has none or the slot is absent
+    [[nodiscard]] const std::vector<std::shared_ptr<Expression_base>> &get_index_list(size_t i) const {
+        static const index_list_t none;
+        return i < index_lists.size() ? index_lists[i] : none;
+    }
+    [[nodiscard]] const std::vector<std::vector<std::shared_ptr<Expression_base>>> &get_index_lists() const { return index_lists; }
 
     // Per-member literal bounds, parallel to targets. Only concatenation
     // assignments populate it (see concat_member_select); everyone else
@@ -72,11 +87,12 @@ public:
 
     template<class Archive>
     void serialize( Archive & ar ) {
-        ar(targets, indices, member_selects);
+        ar(targets, index_lists, member_selects);
     }
 private:
+    using index_list_t = std::vector<std::shared_ptr<Expression_base>>;
     std::vector<qualified_identifier> targets;
-    std::vector<std::shared_ptr<Expression_base>> indices;
+    std::vector<index_list_t> index_lists;
     std::vector<concat_member_select> member_selects;
 };
 

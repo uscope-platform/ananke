@@ -67,12 +67,18 @@ public:
     void set_type_placeholder(bool v) { type_placeholder = v; }
     bool is_type_placeholder() const { return type_placeholder; }
 
+    // The declared type of the variable this names, when it is a variable of the function being read. Selects
+    // on it are told apart by that type: `[i]` picks an element of each unpacked dimension, then a part of the
+    // packed ones. Not part of what the token is, so it is left out of comparisons.
+    void set_variable_type(const std::shared_ptr<hdl_type> &t) { variable_type = t; }
+    std::shared_ptr<hdl_type> get_variable_type() const { return variable_type; }
+
     std::optional<resolved_type> resolve_expression_type(
         const std::map<qualified_identifier, resolved_parameter> &context, const std::optional<resolved_type> &expected_type = std::nullopt) const override;
 
     template<class Archive>
     void serialize( Archive & ar ) {
-        ar(id, array_index, type_placeholder, expression_type, range_hi, range_lo);
+        ar(id, array_index, type_placeholder, expression_type, range_hi, range_lo, variable_type);
     }
 
 private:
@@ -89,6 +95,7 @@ private:
     std::shared_ptr<Expression_base> range_hi;
     std::shared_ptr<Expression_base> range_lo;
     std::shared_ptr<hdl_type> expression_type;
+    std::shared_ptr<hdl_type> variable_type;
     bool type_placeholder = false;
 };
 

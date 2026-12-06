@@ -31,6 +31,8 @@
 #include "data_model/HDL/factories/parameters/factory_base.hpp"
 #include "data_model/HDL/parameters/components/Streaming.hpp"
 
+class Identifier_token;
+
 class HDL_functions_factory {
 public:
     HDL_functions_factory() = default;
@@ -66,6 +68,8 @@ public:
     }
     void add_local_variable(const std::shared_ptr<HDL_parameter> &p) { f.add_local_variable(p); }
     void add_component(const std::shared_ptr<Expression_base> &c);
+    // Gives a read of a variable of the function its declared type
+    void annotate_read(Identifier_token &read) const;
     void add_value(const std::shared_ptr<Expression_base> &v);
     void close_lvalue();
     // The lvalue being closed carries a [...] select (bit, range or indexed
@@ -164,7 +168,8 @@ private:
     // (mirroring function calls) so composite indices nest exactly like RHS
     // expressions. selection_depth guards nesting; lvalue_open distinguishes
     // an LHS selection (stashed for close_lvalue) from an RHS one (attached
-    // to its identifier); pending_lhs_index carries the former.
+    // to its identifier); pending_lhs_indices carries the former, one entry for
+    // each [...] in order.
     int selection_depth = 0;
     // selection_depth at the start of each open range read.
     std::vector<int> range_selection_depths;
@@ -172,7 +177,7 @@ private:
     // The pending assignment comes from a `return` statement.
     bool pending_return = false;
     Expression_v2::expression_operator compound_operator = Expression_v2::none;
-    std::shared_ptr<Expression_base> pending_lhs_index;
+    std::vector<std::shared_ptr<Expression_base>> pending_lhs_indices;
     // A [...] select was seen on the single-target lvalue, whether or not its
     // index survived as an expression (range selects with non-literal bounds
     // leave none): the write is partial, never the whole variable.
@@ -190,14 +195,14 @@ private:
     std::shared_ptr<Expression_base> value_before_default;
     std::shared_ptr<Expression_base> assignment_value;
     qualified_identifier current_assigned_variable;
-    std::shared_ptr<Expression_base> current_lhs_index;
+    std::vector<std::shared_ptr<Expression_base>> current_lhs_indices;
     // Concatenation-lvalue frame, see start_concat_lvalue. Parallel with the
     // single-target fields above, which stay untouched while a frame is open.
     // Select bounds ride alongside so evaluation can unpack literal ranges.
     bool in_concat = false;
     struct concat_pending_target {
         qualified_identifier target;
-        std::shared_ptr<Expression_base> index;
+        std::vector<std::shared_ptr<Expression_base>> indices;
         concat_member_select select;
     };
     std::vector<concat_pending_target> pending_concat_targets;

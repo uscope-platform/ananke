@@ -31,10 +31,9 @@ bool hdl_function_statement::is_scalar() const {
     for (const auto &sel : assignment->get_member_selects()) {
         if (sel.has_bounds()) return false;
     }
-    const auto &indices = assignment->get_indices();
     return assignment->get_targets().front().get_instance().empty()
         && assignment->get_targets().front().get_name() == name
-        && (indices.empty() || indices.front() == nullptr);
+        && assignment->get_index_list(0).empty();
 }
 
 parameter_deps_t hdl_function_statement::get_dependencies() const {

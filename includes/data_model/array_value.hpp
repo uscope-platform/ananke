@@ -167,22 +167,6 @@ public:
         return {values.begin(), values.begin() + static_cast<std::ptrdiff_t>(dimensions.back().size())};
     }
 
-    // Write used while the size of an array is not known up front (function
-    // bodies): a one dimensional [0:n-1] array grows to include index. With more
-    // dimensions only the first row can be written, and nothing grows.
-    bool write_growing(int64_t index, const T &value) {
-        if (index < 0) return false;
-        const auto pos = static_cast<size_t>(index);
-        if (rank() > 1) {
-            if (pos >= dimensions.back().size()) return false;
-        } else if (pos >= values.size()) {
-            values.resize(pos + 1);
-            dimensions = {{0, index}};
-        }
-        values[pos] = value;
-        return true;
-    }
-
     // Nested lists, with at least min_depth levels of nesting
     [[nodiscard]] nlohmann::json dump(size_t min_depth = 3) const {
         if (empty()) return nlohmann::json::array();

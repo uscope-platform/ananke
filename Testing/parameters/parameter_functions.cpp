@@ -4642,6 +4642,83 @@ TEST(parameter_extraction, constant_function_result_bit_write) {
     });
 }
 
+TEST(parameter_extraction, constant_function_multi_index_and_packed_element) {
+    // A write keeps every index of a multi dimensional array, and a read of a packed variable picks the element
+    // the first declared dimension names. Expected values are the ones Verilator gives (run as ordinary code).
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int two_d_write();
+                int a [2][3];
+                for (int i = 0; i < 2; i++) for (int j = 0; j < 3; j++) a[i][j] = 0;
+                a[0][2] = 7;
+                a[1][2] = 5;
+                two_d_write = a[0][2] * 10 + a[1][2];
+            endfunction
+
+            function automatic int packed_element();
+                logic [3:0][7:0] q;
+                q = 32'h04030201;
+                packed_element = q[1];
+            endfunction
+
+            function automatic int packed_element_bit();
+                logic [3:0][7:0] q;
+                q = 32'h04030201;
+                packed_element_bit = q[2][1] * 10 + q[1][0];
+            endfunction
+
+            localparam int TWO_D_WRITE = two_d_write();
+            localparam int PACKED_ELEMENT = packed_element();
+            localparam int PACKED_ELEMENT_BIT = packed_element_bit();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("TWO_D_WRITE"), 75},
+        {qualified_identifier("PACKED_ELEMENT"), 2},
+        {qualified_identifier("PACKED_ELEMENT_BIT"), 10}
+    });
+}
+
+TEST(parameter_extraction, constant_function_size_of_own_variables) {
+    // $size, $bits and $dimensions of a variable declared inside the function. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int size_of_array();
+                int a [6];
+                size_of_array = $size(a);
+            endfunction
+
+            function automatic int size_of_second();
+                int a [2][3];
+                size_of_second = $size(a, 2);
+            endfunction
+
+            function automatic int size_of_packed();
+                logic [11:0] v;
+                size_of_packed = $size(v);
+            endfunction
+
+            function automatic int bits_of_array();
+                logic [7:0] a [4];
+                bits_of_array = $bits(a);
+            endfunction
+
+            localparam int SIZE_OF_ARRAY = size_of_array();
+            localparam int SIZE_OF_SECOND = size_of_second();
+            localparam int SIZE_OF_PACKED = size_of_packed();
+            localparam int BITS_OF_ARRAY = bits_of_array();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("SIZE_OF_ARRAY"), 6},
+        {qualified_identifier("SIZE_OF_SECOND"), 3},
+        {qualified_identifier("SIZE_OF_PACKED"), 12},
+        {qualified_identifier("BITS_OF_ARRAY"), 32}
+    });
+}
+
 TEST(parameter_extraction, constant_function_unsized_array_write) {
     // Arrays declared with `[N]` stay arrays when an element is written. Expected values are the ones Verilator gives.
     auto test_pattern = R"(
@@ -5052,6 +5129,32 @@ TEST(parameter_extraction, constant_function_arguments_declared_in_body_with_dim
 
     ASSERT_TRUE(defaults.contains(qualified_identifier("BODY_ARGS")));
     EXPECT_EQ(resolved_parameter(24), defaults.at(qualified_identifier("BODY_ARGS")));
+}
+
+TEST(parameter_extraction, constant_function_array_literal_arguments) {
+    // An array literal passed to a function takes the shape of the argument it is bound to.
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int body_args;
+                input int x [2];
+                input int y [0:1], z;
+                body_args = x[0]*10 + x[1] + y[0] + y[1] + z;
+            endfunction
+
+            function automatic int header_args(input int x [3], input int y);
+                header_args = x[0]*100 + x[1]*10 + x[2] + y;
+            endfunction
+
+            localparam int BODY_ARGS = body_args('{1, 2}, '{3, 4}, 5);
+            localparam int HEADER_ARGS = header_args('{1, 2, 3}, 4);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("BODY_ARGS"), 24},
+        {qualified_identifier("HEADER_ARGS"), 127}
+    });
 }
 
 TEST(parameter_extraction, constant_function_several_variables_per_declaration) {

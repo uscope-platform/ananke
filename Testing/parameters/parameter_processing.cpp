@@ -755,8 +755,11 @@ TEST(parameter_processing, nested_package_in_function_initialization) {
 
     auto param = solved.at(qualified_identifier("AXI_ADDRESSES")).get_int_array();
     auto param_value = param.first_row();
-    std::vector<hdl_integer> reference = {0x43c00000,0x43c30004};
-    ASSERT_EQ(param_value, reference);
+    // AXI_ADDRESSES is [5:0] and takes the six elements of the result left to right, so index 5 is the first
+    // element and index 4 the second; first_row lists indices 0 to 5
+    std::vector<int64_t> reference = {0, 0, 0, 0, 0x43c30004, 0x43c00000};
+    ASSERT_EQ(param_value.size(), reference.size());
+    for (size_t i = 0; i < reference.size(); ++i) EXPECT_EQ(param_value[i].get_value(), reference[i]) << "index " << i;
 }
 
 

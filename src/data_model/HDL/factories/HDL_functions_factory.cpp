@@ -15,6 +15,8 @@
 
 #include "data_model/HDL/factories/HDL_functions_factory.hpp"
 #include "data_model/HDL/factories/parameters/cast_factory.hpp"
+#include "data_model/HDL/parameters/components/token/Identifier_token.hpp"
+#include "data_model/HDL/types/HDL_simple_type.hpp"
 #include "data_model/HDL/factories/parameters/concatenation_factory.hpp"
 #include "data_model/HDL/factories/parameters/replication_factory.hpp"
 #include "data_model/HDL/factories/parameters/function_calls_factory.hpp"
@@ -28,6 +30,7 @@ void HDL_functions_factory::start_assignment(const qualified_identifier &n) {
     // A fresh lvalue supersedes any frame left open by an aborted statement.
     pending_concat_targets.clear();
     in_concat = false;
+    pending_lhs_indices.clear();
     current_assigned_variable = n;
     pending_return = false;
     pending_lhs_select = false;
@@ -38,12 +41,14 @@ void HDL_functions_factory::start_assignment(const qualified_identifier &n) {
 void HDL_functions_factory::start_concat_lvalue() {
     compound_operator = Expression_v2::none;
     pending_concat_targets.clear();
+    pending_lhs_indices.clear();
     pending_return = false;
     in_concat = true;
 }
 
 void HDL_functions_factory::add_concat_target(const qualified_identifier &n, concat_member_select select) {
-    pending_concat_targets.push_back({n, nullptr, select});
+    pending_lhs_indices.clear();
+    pending_concat_targets.push_back({n, {}, select});
     lvalue_open = true;
 }
 
@@ -86,8 +91,22 @@ void HDL_functions_factory::set_operation(Expression_v2::expression_operator op)
 }
 void HDL_functions_factory::add_component(const std::shared_ptr<Expression_base> &c) {
     if (phase == body) {
+        // A read of a variable of the function carries its declared type, which tells what its selects pick
+        if (c && c->is<Identifier_token>()) annotate_read(c->as<Identifier_token>());
         expr_factory_.add_component(c);
     }
+}
+
+void HDL_functions_factory::annotate_read(Identifier_token &read) const {
+    if (!read.get_value().is_bare()) return;
+    const auto &name = read.get_value().get_name();
+    std::shared_ptr<hdl_type> type;
+    for (const auto &local : f.get_local_variables()) {
+        if (local && local->get_name() == name) type = local->get_type();
+    }
+    if (!type) type = f.get_argument_type(name);
+    if (!type && name == f.get_name()) type = f.get_return_type();
+    if (type && type->is<HDL_simple_type>()) read.set_variable_type(type);
 }
 
 void HDL_functions_factory::sink_value(const std::shared_ptr<Expression_base> &v) {
@@ -111,16 +130,16 @@ void HDL_functions_factory::close_lvalue() {
     if (in_concat) {
         // Stash this member's `[...]` (if any) into its own slot. The top
         // node's own exit-close finds nothing pending and is a safe no-op.
-        if (pending_lhs_index && !pending_concat_targets.empty()) {
-            pending_concat_targets.back().index = pending_lhs_index;
-            pending_lhs_index = nullptr;
+        if (!pending_lhs_indices.empty() && !pending_concat_targets.empty()) {
+            pending_concat_targets.back().indices = std::move(pending_lhs_indices);
+            pending_lhs_indices.clear();
         }
         lvalue_open = false;
         return;
     }
     lvalue_open = false;
-    current_lhs_index = pending_lhs_index;
-    pending_lhs_index = nullptr;
+    current_lhs_indices = std::move(pending_lhs_indices);
+    pending_lhs_indices.clear();
     current_lhs_select = pending_lhs_select;
     pending_lhs_select = false;
 }
@@ -158,7 +177,7 @@ void HDL_functions_factory::finish_assignment() {
             // Dropped rather than recorded as a plain assignment of the operand.
             pending_concat_targets.clear();
             in_concat = false;
-            current_lhs_index = nullptr;
+            current_lhs_indices.clear();
             current_lhs_select = false;
             return;
         }
@@ -167,24 +186,24 @@ void HDL_functions_factory::finish_assignment() {
     auto stmt = std::make_shared<hdl_assignment_statement>();
     if (in_concat) {
         std::vector<qualified_identifier> targets;
-        std::vector<std::shared_ptr<Expression_base>> indices;
+        std::vector<std::vector<std::shared_ptr<Expression_base>>> indices;
         std::vector<concat_member_select> selects;
         targets.reserve(pending_concat_targets.size());
         indices.reserve(pending_concat_targets.size());
         selects.reserve(pending_concat_targets.size());
         for (auto &entry : pending_concat_targets) {
             targets.push_back(entry.target);
-            indices.push_back(entry.index);
+            indices.push_back(entry.indices);
             selects.push_back(entry.select);
         }
         stmt->set_targets(targets);
-        stmt->set_indices(indices);
+        stmt->set_index_lists(indices);
         stmt->set_member_selects(selects);
         pending_concat_targets.clear();
         in_concat = false;
     } else {
         stmt->set_target(current_assigned_variable);
-        if (current_lhs_index) stmt->set_index(current_lhs_index);
+        if (!current_lhs_indices.empty()) stmt->set_index_lists({current_lhs_indices});
         // A select without a recorded index (range select, non-literal bounds)
         // is flagged so the write is not mistaken for the whole variable.
         else if (current_lhs_select) stmt->set_member_selects({concat_member_select{-1, -1, true}});
@@ -193,7 +212,7 @@ void HDL_functions_factory::finish_assignment() {
     stmt->set_return(pending_return);
     pending_return = false;
     f.add_statement(stmt);
-    current_lhs_index = nullptr;
+    current_lhs_indices.clear();
     current_lhs_select = false;
 }
 
@@ -207,9 +226,10 @@ std::shared_ptr<Expression_base> HDL_functions_factory::read_target() const {
                            std::make_shared<Numeric_token>(std::to_string(member.select.lo)));
         return operand;
     }
-    if (current_lhs_select && !current_lhs_index) return nullptr;
+    if (current_lhs_select && current_lhs_indices.empty()) return nullptr;
     auto operand = std::make_shared<Identifier_token>(current_assigned_variable);
-    if (current_lhs_index) operand->add_array_index(current_lhs_index);
+    for (const auto &index : current_lhs_indices) operand->add_array_index(index);
+    annotate_read(*operand);
     return operand;
 }
 
@@ -393,6 +413,15 @@ void HDL_functions_factory::set_function_package_prefix(const std::string &p) {
 }
 
 void HDL_functions_factory::add_call_argument(const std::shared_ptr<Expression_base> &ec) {
+    // The name in `$size(a)` reads as a type name. When it is a variable of the function, it is that variable's type
+    if (ec && ec->is<Identifier_token>()) {
+        auto &name = ec->as<Identifier_token>();
+        annotate_read(name);
+        if (name.get_variable_type()) {
+            name.set_expression_type(nullptr);
+            name.set_type_placeholder(false);
+        }
+    }
     if (top_as<function_calls_factory>()) {
         consumer_stack.top()->consume(ec);
     } else {
@@ -512,7 +541,7 @@ void HDL_functions_factory::stop_bit_selection() {
     --selection_depth;
     if (idx) {
         if (selection_depth == 0 && lvalue_open) {
-            pending_lhs_index = idx;
+            pending_lhs_indices.push_back(idx);
         } else {
             expr_factory_.add_index(idx);
         }

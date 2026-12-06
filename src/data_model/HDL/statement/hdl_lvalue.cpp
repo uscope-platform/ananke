@@ -20,15 +20,19 @@
 
 parameter_deps_t hdl_lvalue::get_dependencies() const {
     parameter_deps_t deps;
-    for (const auto &idx : indices) {
-        if (idx) deps.merge(idx->get_dependencies());
+    for (const auto &list : index_lists) {
+        for (const auto &idx : list) {
+            if (idx) deps.merge(idx->get_dependencies());
+        }
     }
     return deps;
 }
 
 void hdl_lvalue::propagate_function(const hdl_function_def_ptr &def) {
-    for (const auto &idx : indices) {
-        if (idx) idx->propagate_function(def);
+    for (const auto &list : index_lists) {
+        for (const auto &idx : list) {
+            if (idx) idx->propagate_function(def);
+        }
     }
 }
 
@@ -42,14 +46,17 @@ bool hdl_lvalue::equals(const hdl_lvalue &rhs) const {
     for (size_t i = 0; i < targets.size(); ++i) {
         if (!(targets[i] == rhs.targets[i])) return false;
     }
-    // A missing slot and an explicit null both mean "whole variable": the
+    // A missing slot and an empty list both mean "whole variable": the
     // factory always populates parallel slots, hand-built statements often
     // omit them. Same for member bounds (absent ≡ all-absent).
-    size_t n_indices = std::max(indices.size(), rhs.indices.size());
-    for (size_t i = 0; i < n_indices; ++i) {
-        std::shared_ptr<Expression_base> a = i < indices.size() ? indices[i] : nullptr;
-        std::shared_ptr<Expression_base> b = i < rhs.indices.size() ? rhs.indices[i] : nullptr;
-        if (!same_index(a, b)) return false;
+    size_t n_lists = std::max(index_lists.size(), rhs.index_lists.size());
+    for (size_t i = 0; i < n_lists; ++i) {
+        const auto &a = get_index_list(i);
+        const auto &b = rhs.get_index_list(i);
+        if (a.size() != b.size()) return false;
+        for (size_t j = 0; j < a.size(); ++j) {
+            if (!same_index(a[j], b[j])) return false;
+        }
     }
     size_t n_selects = std::max(member_selects.size(), rhs.member_selects.size());
     for (size_t i = 0; i < n_selects; ++i) {
@@ -62,6 +69,11 @@ bool hdl_lvalue::equals(const hdl_lvalue &rhs) const {
 }
 
 std::string hdl_lvalue::print() const {
+    auto print_indices = [this](size_t i, std::ostringstream &out) {
+        for (const auto &idx : get_index_list(i)) {
+            if (idx) out << "[" << idx->print() << "]";
+        }
+    };
     auto print_bounds = [this](size_t i, std::ostringstream &out) {
         if (i < member_selects.size() && member_selects[i].has_bounds())
             out << "[" << member_selects[i].hi << ":" << member_selects[i].lo << "]";
@@ -69,14 +81,14 @@ std::string hdl_lvalue::print() const {
     std::ostringstream oss;
     if (targets.size() == 1) {
         oss << targets.front().print();
-        if (!indices.empty() && indices.front()) oss << "[" << indices.front()->print() << "]";
+        print_indices(0, oss);
         print_bounds(0, oss);
     } else if (!targets.empty()) {
         oss << "{";
         for (size_t i = 0; i < targets.size(); ++i) {
             if (i != 0) oss << ", ";
             oss << targets[i].print();
-            if (i < indices.size() && indices[i]) oss << "[" << indices[i]->print() << "]";
+            print_indices(i, oss);
             print_bounds(i, oss);
         }
         oss << "}";

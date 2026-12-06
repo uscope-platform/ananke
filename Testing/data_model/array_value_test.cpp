@@ -85,15 +85,6 @@ TEST(array_value_test, equality_ignores_bounds) {
     EXPECT_EQ(a, b);
 }
 
-TEST(array_value_test, growing_write) {
-    ints a;
-    EXPECT_TRUE(a.write_growing(2, 7));
-    EXPECT_EQ(a, ints::from_list({0, 0, 7}));
-    EXPECT_TRUE(a.write_growing(0, 1));
-    EXPECT_EQ(a, ints::from_list({1, 0, 7}));
-    EXPECT_FALSE(a.write_growing(-1, 1));
-}
-
 TEST(array_value_test, json_has_at_least_three_levels) {
     EXPECT_EQ(ints::from_list({1, 2}).dump().dump(), "[[[1,2]]]");
     EXPECT_EQ(ints::zero_based({1, 1, 1, 2}, 3).dump().dump(), "[[[[3,3]]]]");

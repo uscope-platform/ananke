@@ -79,7 +79,6 @@ struct collector {
 
     void add_lvalue(const hdl_lvalue &lv) {
         const auto &targets = lv.get_targets();
-        const auto &indices = lv.get_indices();
         const auto &selects = lv.get_member_selects();
         for (size_t i = 0; i < targets.size(); ++i) {
             const auto &t = targets[i];
@@ -88,7 +87,7 @@ struct collector {
             if (shadowed.contains(t.get_name())) continue;
             logic_write w;
             w.name = t.get_name();
-            w.whole = !(i < indices.size() && indices[i]) &&
+            w.whole = lv.get_index_list(i).empty() &&
                       !(i < selects.size() && (selects[i].has_bounds() || selects[i].dynamic_select));
             w.line = line;
             w.process = process;

@@ -85,7 +85,24 @@ private:
         bool is_array = false;
         // False when the declared width cannot be trusted (unresolved type name)
         bool exact_width = true;
+        // The declared dimensions of the variable
+        std::optional<resolved_type> shape;
     };
+    // Writes the value to the part of a variable the indices pick: an element of each unpacked dimension, then
+    // a part of the packed ones. Nothing is written when an index is outside the variable.
+    static void write_selected(
+        const qualified_identifier &target,
+        const variable_target &variable,
+        const std::vector<int64_t> &indices,
+        const resolved_parameter &value,
+        std::map<qualified_identifier, resolved_parameter> &ctx
+    );
+    // A result that is an integral value or a one dimensional array of them, not a struct, is a variable like any other
+    static bool is_variable_result(const std::map<std::string, variable_target> &variable_targets, const std::string &fcn_name,
+                                 const std::shared_ptr<hdl_type> &rt);
+    // The width of the packed part of a variable declared with packed dimensions
+    static std::optional<int64_t> declared_packed_width(const std::map<std::string, variable_target> &variable_targets,
+                                                        const std::string &name);
     // Implicit conversion on assignment to a variable (LRM 6.12.1).
     static void convert_to_target(resolved_parameter &value, const variable_target &target, bool indexed);
     // An integer takes the width and signedness of the integral variable it is assigned to.
@@ -95,11 +112,8 @@ private:
         const std::string &fcn_name,
         const std::vector<std::shared_ptr<hdl_statement_base>> &stmts,
         std::map<qualified_identifier, resolved_parameter> &ctx,
-        std::map<int64_t, hdl_integer> &value_map,
-        std::map<int64_t, int64_t> &size_map,
         const std::shared_ptr<hdl_type> &rt,
         const std::optional<resolved_type> &expected_type = std::nullopt,
-        const std::map<std::string, int64_t> &local_widths = {},
         const std::map<std::string, variable_target> &variable_targets = {}
     );
     // Single-target body shared by plain assignments and, per member, by
@@ -107,28 +121,25 @@ private:
     static void apply_member_assignment(
         const std::string &fcn_name,
         const qualified_identifier &target,
-        const std::shared_ptr<Expression_base> &index,
+        const std::vector<std::shared_ptr<Expression_base>> &indices,
         const std::shared_ptr<Expression_base> &value_expr,
         const std::expected<resolved_parameter, solver_errors> &val,
         std::map<qualified_identifier, resolved_parameter> &ctx,
-        std::map<int64_t, hdl_integer> &value_map,
-        std::map<int64_t, int64_t> &size_map,
         const std::shared_ptr<hdl_type> &rt,
-        const std::optional<resolved_type> &expected_type
+        const std::optional<resolved_type> &expected_type,
+        const std::map<std::string, variable_target> &variable_targets
     );
     static void apply_concat_assignment(
         const std::string &fcn_name,
         const std::vector<qualified_identifier> &targets,
-        const std::vector<std::shared_ptr<Expression_base>> &indices,
+        const std::vector<std::vector<std::shared_ptr<Expression_base>>> &indices,
         const std::vector<concat_member_select> &selects,
         const std::shared_ptr<Expression_base> &value_expr,
         const std::expected<resolved_parameter, solver_errors> &val,
         std::map<qualified_identifier, resolved_parameter> &ctx,
-        std::map<int64_t, hdl_integer> &value_map,
-        std::map<int64_t, int64_t> &size_map,
         const std::shared_ptr<hdl_type> &rt,
         const std::optional<resolved_type> &expected_type,
-        const std::map<std::string, int64_t> &local_widths
+        const std::map<std::string, variable_target> &variable_targets
     );
 
     std::string function_name;

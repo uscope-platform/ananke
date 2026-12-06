@@ -15,6 +15,7 @@
 
 #include "data_model/HDL/parameters/components/token/Identifier_token.hpp"
 #include "data_model/HDL/types/hdl_type.hpp"
+#include "data_model/HDL/types/packed_select.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -30,6 +31,7 @@ Identifier_token::Identifier_token(const Identifier_token &c) {
     type_placeholder = c.type_placeholder;
     range_hi = c.range_hi;
     range_lo = c.range_lo;
+    variable_type = c.variable_type;
 }
 
 Identifier_token::Identifier_token(const qualified_identifier &q_i) {
@@ -79,6 +81,35 @@ namespace {
         }
         return resolved_parameter(values);
     }
+
+    // A select on a variable with a known type. Returns nothing when the value does not have the shape of the
+    // type, which is then read without it.
+    std::optional<resolved_parameter> read_declared(
+        const resolved_parameter &value, const resolved_type &type, const std::vector<int64_t> &indices) {
+        const size_t unpacked = type.unpacked_sizes.size();
+        const size_t element_indices = std::min(indices.size(), unpacked);
+        hdl_integer element;
+        if (value.is_int_array() && unpacked > 0) {
+            const std::vector<int64_t> head(indices.begin(), indices.begin() + static_cast<std::ptrdiff_t>(element_indices));
+            auto read = read_array(value.get_int_array(), head);
+            if (indices.size() <= unpacked) return read ? *read : resolved_parameter(hdl_integer(0));
+            if (!read || !read->is_integer()) return resolved_parameter(hdl_integer(0));
+            element = read->get_integer();
+        } else if (value.is_integer() && unpacked == 0) {
+            element = value.get_integer();
+        } else {
+            return std::nullopt;
+        }
+        const std::vector<int64_t> tail(indices.begin() + static_cast<std::ptrdiff_t>(element_indices), indices.end());
+        const auto field = select_packed(type, tail);
+        if (!field) return resolved_parameter(hdl_integer(0));
+        wide_integer slice = (element.bits(field->offset + field->width) >> field->offset) &
+                             hdl_integer::width_mask(field->width).to_wide();
+        hdl_integer result;
+        result.set_value(slice);
+        if (field->width > 1) result.set_size(field->width);
+        return resolved_parameter(result);
+    }
 }
 
 std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
@@ -101,7 +132,13 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
         }
 
         std::optional<resolved_parameter> current;
-        if (resolved.is_int_array()) {
+        std::optional<resolved_parameter> declared;
+        if (variable_type && !indices.empty()) {
+            if (auto type = variable_type->evaluate_type(context)) declared = read_declared(resolved, *type, indices);
+        }
+        if (declared) {
+            current = *declared;
+        } else if (resolved.is_int_array()) {
             auto element = read_array(resolved.get_int_array(), indices);
             if (element.has_value()) current = element.value();
             else current = static_cast<hdl_integer>(0);
@@ -190,6 +227,8 @@ std::optional<resolved_type> Identifier_token::resolve_expression_type(
         result.packed_right.push_back(0);
         return result;
     }
+    // A variable read whole has the type it was declared with
+    if (variable_type && array_index.empty()) return variable_type->evaluate_type(context);
     if (expression_type) {
         return expression_type->evaluate_type(context);
     }

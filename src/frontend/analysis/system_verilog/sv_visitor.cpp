@@ -2918,12 +2918,19 @@ void sv_visitor::enterVariable_dimension(sv2017::Variable_dimensionContext *ctx)
     }
     if (packed_ctx) return;
     type_engine.close_packed_dimensions();
-    // A lone name parses as the key type of an associative array. When it is no known type it is most
-    // likely the size of `[N]`, which gets lost
+    // A lone name parses as the key type of an associative array. When it is no known type it is the size
+    // of `[N]`, which is the range [0:N-1]
     if (auto *key = ctx->data_type(); type_engine.is_ranging() && key && key->package_or_class_scoped_path() &&
         !type_engine.has_type(key->package_or_class_scoped_path()->getText())) {
-        spdlog::warn("{}:{}: array size '{}' is not supported when written as a single name, the dimension is ignored",
-                     current_file, ctx->getStart()->getLine(), ctx->getText());
+        auto *path = key->package_or_class_scoped_path();
+        type_engine.open_range();
+        type_engine.start_expression();
+        std::shared_ptr<Expression_base> size = sv_parsing_helpers::make_value(path->getText());
+        if (!path->DOUBLE_COLON().empty())
+            size = std::make_shared<Identifier_token>(sv_parsing_helpers::parse_qualified_identifier(path));
+        type_engine.add_component(size);
+        type_engine.stop_expression();
+        type_engine.close_range();
     }
 }
 
