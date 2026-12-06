@@ -406,7 +406,27 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
 
         auto v = components[0]->evaluate(context, cur.child_sizing[0]);
         if (!v.has_value()) return std::unexpected{missing_value};
-        if (v.value().is_string()) {
+        // A list with a real in it is a list of reals, the integers in it converted
+        auto real_list = [&]() -> std::expected<resolved_parameter, solver_errors> {
+            std::vector<double> reals;
+            for (int64_t i = 0;i<concat_size; i++) {
+                int64_t idx = reverse_order ? concat_size - i - 1 : i;
+                auto value_opt = components[idx]->evaluate(context, cur.child_sizing[idx]);
+                if (!value_opt.has_value()) return std::unexpected{missing_value};
+                if (value_opt.value().is_real()) reals.push_back(value_opt.value().get_real());
+                else if (value_opt.value().is_integer()) reals.push_back(value_opt.value().get_integer().to_double());
+                else return std::unexpected{wrong_type};
+            }
+            return resolved_parameter(array_value<double>::from_list(reals));
+        };
+        bool any_real = v.value().is_real();
+        for (size_t i = 1; i < components.size() && !any_real && v.value().is_integer(); ++i) {
+            auto other = components[i]->evaluate(context, cur.child_sizing[i]);
+            any_real = other.has_value() && other.value().is_real();
+        }
+        if (any_real) {
+            result = real_list();
+        } else if (v.value().is_string()) {
             std::vector<std::string> strings;
             for (int64_t i = 0;i<concat_size; i++) {
                 int64_t idx = reverse_order ? concat_size - i - 1 : i;
@@ -458,6 +478,11 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
             const auto values = result.value().get_int_array();
             if (values.empty()) return std::unexpected{missing_arguments};
             return resolved_parameter(array_value<hdl_integer>::zero_based(dims, values.elements().front()));
+        }
+        if(result.value().is_real_array()) {
+            const auto values = result.value().get_real_array();
+            if (values.empty()) return std::unexpected{missing_arguments};
+            return resolved_parameter(array_value<double>::zero_based(dims, values.elements().front()));
         }
         if(result.value().is_string_array()) {
             const auto values = result.value().get_string_array();

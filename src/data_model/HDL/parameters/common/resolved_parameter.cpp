@@ -32,6 +32,10 @@ array_value<std::string> resolved_parameter::get_string_array() const {
     return std::get<array_value<std::string>>(content);
 }
 
+array_value<double> resolved_parameter::get_real_array() const {
+    return std::get<array_value<double>>(content);
+}
+
 double resolved_parameter::get_real() const {
     return std::get<double>(content);
 }

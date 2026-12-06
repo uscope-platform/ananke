@@ -103,6 +103,8 @@ std::expected<resolved_parameter, solver_errors> HDL_parameter::cast_result(
     ) {
     auto t = type->as<HDL_simple_type>();
     if (t.get_real() && in.is_integer()) return resolved_parameter(in.get_integer().to_double());
+    if (t.get_real() && in.is_int_array())
+        return resolved_parameter(in.get_int_array().transform<double>([](const hdl_integer &item) { return item.to_double(); }));
     if (!t.get_real() && in.is_real()) {
         // A parameter declared without an integral type or a range keeps the real value
         const auto &name = t.get_type_name();

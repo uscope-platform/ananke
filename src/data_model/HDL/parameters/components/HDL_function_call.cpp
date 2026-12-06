@@ -116,6 +116,29 @@ void HDL_function_call::write_selected(
     const resolved_parameter &value,
     std::map<qualified_identifier, resolved_parameter> &ctx
 ) {
+    if (variable.is_real) {
+        // An element of a real array
+        if (!variable.shape || variable.shape->unpacked_sizes.empty() || indices.size() != variable.shape->unpacked_sizes.size())
+            return;
+        double real_value = 0;
+        if (value.is_real()) real_value = value.get_real();
+        else if (value.is_integer()) real_value = value.get_integer().to_double();
+        else return;
+        array_value<double> reals;
+        if (const auto it = ctx.find(target); it != ctx.end() && it->second.is_real_array() &&
+                                              it->second.get_real_array().rank() == indices.size()) {
+            reals = it->second.get_real_array();
+        } else {
+            std::vector<array_range> dimensions;
+            for (size_t i = 0; i < indices.size(); ++i)
+                dimensions.push_back({std::min(variable.shape->unpacked_left[i], variable.shape->unpacked_right[i]),
+                                      std::max(variable.shape->unpacked_left[i], variable.shape->unpacked_right[i])});
+            reals = array_value<double>(dimensions, 0.0);
+        }
+        if (!reals.set(std::span<const int64_t>(indices), real_value)) return;
+        ctx[target] = resolved_parameter(reals);
+        return;
+    }
     if (!variable.shape || !value.is_integer()) return;
     const auto &shape = *variable.shape;
     const size_t unpacked = shape.unpacked_sizes.size();
@@ -932,6 +955,11 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         if (!type || !type->is<HDL_simple_type>()) return;
         if (type->as<HDL_simple_type>().get_real()) {
             variable_targets[name] = {0, true, true};
+            // The elements of a real array are real
+            if (const auto resolved = type->evaluate_type(call_ctx); resolved && !resolved->unpacked_sizes.empty()) {
+                variable_targets[name].shape = *resolved;
+                variable_targets[name].is_array = true;
+            }
             return;
         }
         auto resolved = type->evaluate_type(call_ctx);

@@ -161,6 +161,15 @@ public:
         return result;
     }
 
+    // The same array with every element converted
+    template<typename U, typename Convert>
+    [[nodiscard]] array_value<U> transform(Convert convert) const {
+        array_value<U> result(dimensions);
+        result.values.clear();
+        for (const auto &item : values) result.values.push_back(convert(item));
+        return result;
+    }
+
     // First run of the innermost dimension; for a one dimensional array, all of it
     [[nodiscard]] std::vector<T> first_row() const {
         if (empty()) return {};
@@ -201,6 +210,7 @@ public:
     }
 
 private:
+    template<typename U> friend class array_value;
     [[nodiscard]] std::optional<size_t> offset_of(std::span<const int64_t> index) const {
         if (empty() || index.size() != rank()) return std::nullopt;
         size_t offset = 0;

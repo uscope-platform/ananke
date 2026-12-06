@@ -142,6 +142,10 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
             auto element = read_array(resolved.get_int_array(), indices);
             if (element.has_value()) current = element.value();
             else current = static_cast<hdl_integer>(0);
+        } else if (resolved.is_real_array()) {
+            auto element = read_array(resolved.get_real_array(), indices);
+            if (element.has_value()) current = element.value();
+            else current = resolved_parameter(0.0);
         } else if (resolved.is_string_array()) {
             auto element = read_array(resolved.get_string_array(), indices);
             if (element.has_value()) current = element.value();

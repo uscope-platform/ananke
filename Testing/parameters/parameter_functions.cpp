@@ -4934,6 +4934,30 @@ TEST(parameter_extraction, constant_function_real_array) {
     });
 }
 
+]\TEST(parameter_extraction, real_arrays_with_mixed_literals_and_two_dimensions) {
+    // A list with a real in it is a list of reals, and a real array can have several dimensions.
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam real M [3] = '{2, 1.5, 4};
+            localparam int MIXED = int'(M[0] * 10.0 + M[1] * 100.0 + M[2]);
+
+            function automatic int two_dimensions();
+                real a [2][2];
+                a[0][0] = 1.5; a[1][1] = 2.5; a[0][1] = 1; a[1][0] = 0;
+                two_dimensions = int'(a[0][0] * 10.0 + a[1][1] * 100.0 + a[0][1] / 2 * 1000.0);
+            endfunction
+
+            localparam int TWO_DIMENSIONS = two_dimensions();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("MIXED"), 174},
+        {qualified_identifier("TWO_DIMENSIONS"), 765}
+    });
+}
+
 TEST(parameter_extraction, constant_function_supported_conversions) {
     // Conversions in constant functions that must keep working.
     auto test_pattern = R"(
