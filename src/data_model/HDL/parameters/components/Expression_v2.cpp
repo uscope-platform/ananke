@@ -268,8 +268,11 @@ std::expected<resolved_parameter, solver_errors> Expression_v2::evaluate(
             operand_b = r_val.value();
         } else {
             if (operation == subtract) {
+                // Negation keeps the signedness of its operand
                 operand_b = operand_a;
-                operand_a = 0;
+                hdl_integer zero(0);
+                if (operand_b.is_integer()) zero.set_signed(operand_b.get_integer().get_signed());
+                operand_a = zero;
             }
         }
         std::variant<hdl_integer, double> res;
@@ -428,7 +431,8 @@ std::variant<hdl_integer, double> Expression_v2::evaluate_binary_expression(reso
     hdl_integer i_b = 0;
     bool output_signed = false;
     if (int_exec) {
-        output_signed = op_a.get_integer().get_signed() || op_b.get_integer().get_signed();
+        // The result is signed only when both operands are
+        output_signed = op_a.get_integer().get_signed() && op_b.get_integer().get_signed();
     }
     if(op_a.is_real())  d_a = op_a.get_real();
     else d_a = op_a.get_integer().to_double();
@@ -536,6 +540,15 @@ std::variant<hdl_integer, double> Expression_v2::evaluate_binary_expression(reso
         return unsupported;
     }
 
+    // A comparison or a logical operation gives one unsigned bit
+    switch (operation) {
+        case greater: case greater_equal: case less: case less_equal:
+        case logical_and: case logical_or:
+            output_signed = false;
+            break;
+        default:
+            break;
+    }
     if (int_exec) {
         result_i.set_signed(output_signed);
         return result_i;

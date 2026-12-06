@@ -84,7 +84,17 @@ std::expected<resolved_parameter, solver_errors>  HDL_parameter::evaluate(const 
     // Arrays are copied left to right into the declared bounds of the parameter
     val = val->with_bounds(unpacked_bounds(*container_size));
     if (type->is<HDL_simple_type>()) {
-        return cast_result(val.value(), container_size);
+        auto cast = cast_result(val.value(), container_size);
+        if (!cast) return cast;
+        // A parameter declared with a range, or with no type, has the signedness it is declared with
+        const auto &type_name = type->as<HDL_simple_type>().get_type_name();
+        static const std::set<std::string> by_declaration = {"", "implicit", "logic", "reg", "bit"};
+        if (cast->is_integer() && by_declaration.contains(type_name)) {
+            auto number = cast->get_integer();
+            number.set_signed(type->as<HDL_simple_type>().get_signed());
+            return number;
+        }
+        return cast;
     } else {
         return val.value();
     }

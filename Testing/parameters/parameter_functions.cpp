@@ -4857,6 +4857,91 @@ TEST(parameter_extraction, array_literals_follow_the_declared_bounds) {
     });
 }
 
+// The four tests below show bugs that are not fixed yet. Expected values are the ones Verilator gives.
+
+TEST(parameter_extraction, plain_decimals_are_signed_in_comparisons) {
+    // A plain decimal number is signed, so comparing it with a negative one is a signed comparison
+    auto test_pattern = R"(
+        module test_mod;
+            localparam int GREATER_THAN_NEGATIVE = 8 > -3;
+            localparam int NEGATIVE_LESS_THAN = -3 < 8;
+            localparam int MINUS_ONE_BELOW_ZERO = -1 < 0;
+            localparam int DIFFERENCE_BELOW_ZERO = 3 - 5 < 0;
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("GREATER_THAN_NEGATIVE"), 1},
+        {qualified_identifier("NEGATIVE_LESS_THAN"), 1},
+        {qualified_identifier("MINUS_ONE_BELOW_ZERO"), 1},
+        {qualified_identifier("DIFFERENCE_BELOW_ZERO"), 1}
+    });
+}
+
+TEST(parameter_extraction, bitwise_not_of_unsized_literal) {
+    // An unsized literal is 32 bits wide, so inverting it gives 32 bits
+    auto test_pattern = R"(
+        module test_mod;
+            localparam int SUM_WITH_NOT_ZERO = 7 + ~0;
+            localparam int NOT_ZERO_IS_MINUS_ONE = ~0 == -1;
+            localparam int NOT_FIVE = ~5;
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("SUM_WITH_NOT_ZERO"), 6},
+        {qualified_identifier("NOT_ZERO_IS_MINUS_ONE"), 1},
+        {qualified_identifier("NOT_FIVE"), -6}
+    });
+}
+
+TEST(parameter_extraction, packed_parameter_element_reads) {
+    // The first dimension of a packed parameter is the most significant one
+    auto test_pattern = R"(
+        module test_mod;
+            typedef logic [3:0][7:0] quad_t;
+            localparam logic [3:0][7:0] Q = 32'h04030201;
+            localparam quad_t R = 32'h0A0B0C0D;
+
+            localparam int Q_ELEMENT = Q[1];
+            localparam int Q_BIT_OF_ELEMENT = Q[2][1];
+            localparam int Q_TOP_ELEMENT = Q[3][0];
+            localparam int R_ELEMENT = R[2];
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("Q_ELEMENT"), 2},
+        {qualified_identifier("Q_BIT_OF_ELEMENT"), 1},
+        {qualified_identifier("Q_TOP_ELEMENT"), 0},
+        {qualified_identifier("R_ELEMENT"), 11}
+    });
+}
+
+TEST(parameter_extraction, sum_of_narrow_values_keeps_its_carry) {
+    // The sum is as wide as the variable it goes into, not as the operands
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int sum_in_function();
+                logic [3:0] d = 9, e = 9;
+                int c;
+                c = d + e;
+                sum_in_function = c;
+            endfunction
+
+            localparam logic [3:0] D = 9;
+            localparam logic [3:0] E = 9;
+            localparam int SUM_OF_PARAMETERS = D + E;
+            localparam int SUM_IN_FUNCTION = sum_in_function();
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("SUM_OF_PARAMETERS"), 18},
+        {qualified_identifier("SUM_IN_FUNCTION"), 18}
+    });
+}
+
 TEST(parameter_extraction, parameter_real_array) {
     // Expected values are the ones Verilator gives.
     auto test_pattern = R"(

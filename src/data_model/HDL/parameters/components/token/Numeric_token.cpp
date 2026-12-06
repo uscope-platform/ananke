@@ -115,6 +115,8 @@ Numeric_token::numeric_parse_result Numeric_token::process_number(const std::str
     auto body = strip_sign(view, signed_number, negative_number);
 
     auto qualifiers = parse_qualifiers(body, signed_number);
+    // A plain decimal number, with no base, is signed
+    if (!body.contains('\'')) signed_number = true;
     result.sized_explicit = qualifiers.sized_explicit;
 
     // Direct interception for unbased unsized literals ('0, '1, 'x, 'z)
