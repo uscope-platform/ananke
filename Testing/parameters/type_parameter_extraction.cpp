@@ -416,3 +416,55 @@ TEST(type_parameter_extraction, override_type_param_of_typed_parameter) {
     EXPECT_EQ(x->get_numeric_value(), 5);
     EXPECT_EQ(x->dump()["size"], 8);
 }
+
+// a type parameter default can use an earlier value parameter: whatever uses the type needs that value solved first.
+// The user is named so it sorts before the value it indirectly depends on.
+TEST(type_parameter_extraction, type_default_depends_on_value_parameter) {
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter W = 8,
+            parameter type T = logic [W-1:0],
+            parameter A = $bits(T)
+        )();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
+
+    auto result = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
+
+    EXPECT_EQ(result.at(qualified_identifier("W")).get_integer(), 8);
+    EXPECT_EQ(result.at(qualified_identifier("A")).get_integer(), 8);
+}
+
+TEST(type_parameter_extraction, value_declared_with_type_default_depending_on_value_parameter) {
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter W = 8,
+            parameter type T = logic [W-1:0],
+            parameter T A = '1
+        )();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
+
+    auto result = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
+
+    EXPECT_EQ(result.at(qualified_identifier("A")).get_integer().get_size(), 8);
+}
+
+TEST(type_parameter_extraction, value_declared_with_type_default_user_sorts_after_value) {
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter W = 8,
+            parameter type T = logic [W-1:0],
+            parameter T Z = '1
+        )();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
+    auto result = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
+    EXPECT_EQ(result.at(qualified_identifier("Z")).get_integer().get_size(), 8);
+}
