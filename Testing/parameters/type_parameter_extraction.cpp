@@ -508,3 +508,37 @@ TEST(type_parameter_extraction, value_typed_by_type_parameter_array_member_struc
     EXPECT_EQ(elements[0], 224);
     EXPECT_EQ(elements[1], 1);
 }
+
+// a type parameter without a default is still the type of the parameters declared with it, the type an instance
+// overrides it with has to reach them
+TEST(type_parameter_extraction, value_typed_by_type_parameter_without_default_nested_struct_literal) {
+    auto test_pattern = R"(
+        module child #(
+            parameter type T,
+            parameter T X = '{c: '{l: 8'd14, default: 0}, b: 1}
+        )();
+        endmodule
+
+        module parent ();
+            typedef struct { struct packed { logic [7:0] l; logic [7:0] m; } c; logic [7:0] b; } s_t;
+            child #(.T(s_t)) inst();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast_v2 = b2.build_ast(std::vector<std::string>({"parent"}))[0];
+
+    auto x = ast_v2->get_dependencies()[0]->find_value_parameter("X");
+    ASSERT_NE(x, nullptr);
+    // c = {l: 14, m: 0} packs to 0x0E00, b = 1
+    auto dump = x->dump();
+    ASSERT_EQ(dump["type"], "array_parameter");
+    auto &values = dump["value"][0][0];
+    ASSERT_EQ(values.size(), 2u);
+    EXPECT_EQ(values[0]["value"], 3584);
+    EXPECT_EQ(values[1]["value"], 1);
+}

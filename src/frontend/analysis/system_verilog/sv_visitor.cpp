@@ -1999,9 +1999,11 @@ void sv_visitor::enterParameter_declaration(sv2017::Parameter_declarationContext
             }
             route_resource_statement(p);
             track_type_param_dimensions(ta, p);
-            if (p->get_type() && p->get_type()->is<HDL_simple_type>()
-                && (p->get_type()->as<HDL_simple_type>().get_signed()
-                    || !p->get_type()->as<HDL_simple_type>().get_packed_dimensions().empty()))
+            // without a default the type is only known from the instance, parameters declared with it still refer to it
+            if (!ta->data_type()
+                || (p->get_type() && p->get_type()->is<HDL_simple_type>()
+                    && (p->get_type()->as<HDL_simple_type>().get_signed()
+                        || !p->get_type()->as<HDL_simple_type>().get_packed_dimensions().empty())))
                 type_engine.add_type_param(name, p->get_type());
         }
         return;
@@ -2060,9 +2062,11 @@ void sv_visitor::enterParameter_port_declaration(sv2017::Parameter_port_declarat
             }
             route_resource_statement(p);
             track_type_param_dimensions(ta, p);
-            if (p->get_type() && p->get_type()->is<HDL_simple_type>()
-                && (p->get_type()->as<HDL_simple_type>().get_signed()
-                    || !p->get_type()->as<HDL_simple_type>().get_packed_dimensions().empty()))
+            // without a default the type is only known from the instance, parameters declared with it still refer to it
+            if (!ta->data_type()
+                || (p->get_type() && p->get_type()->is<HDL_simple_type>()
+                    && (p->get_type()->as<HDL_simple_type>().get_signed()
+                        || !p->get_type()->as<HDL_simple_type>().get_packed_dimensions().empty())))
                 type_engine.add_type_param(name, p->get_type());
         }
     }
@@ -3088,9 +3092,11 @@ void sv_visitor::enterLocal_parameter_declaration(sv2017::Local_parameter_declar
             }
             route_resource_statement(p);
             track_type_param_dimensions(ta, p);
-            if (p->get_type() && p->get_type()->is<HDL_simple_type>()
-                && (p->get_type()->as<HDL_simple_type>().get_signed()
-                    || !p->get_type()->as<HDL_simple_type>().get_packed_dimensions().empty()))
+            // without a default the type is only known from the instance, parameters declared with it still refer to it
+            if (!ta->data_type()
+                || (p->get_type() && p->get_type()->is<HDL_simple_type>()
+                    && (p->get_type()->as<HDL_simple_type>().get_signed()
+                        || !p->get_type()->as<HDL_simple_type>().get_packed_dimensions().empty())))
                 type_engine.add_type_param(name, p->get_type());
         }
         return;
