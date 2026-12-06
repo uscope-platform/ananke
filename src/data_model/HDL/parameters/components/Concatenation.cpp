@@ -453,8 +453,13 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
                 if (!value_opt.has_value()) return std::unexpected{missing_value};
                 std::optional<array_value<hdl_integer>> appended;
                 if (value_opt.value().is_integer()) {
+                    // a scalar given for an array member (`default:`) fills every element of it
+                    int64_t copies = 1;
+                    if (!cur.fields_sizes.empty() && (size_t)idx < cur.fields_sizes.size())
+                        for (auto n : cur.fields_sizes[idx].unpacked_sizes) copies *= n;
                     appended = array_value<hdl_integer>::join(
-                        result_array, array_value<hdl_integer>::from_list({value_opt.value().get_integer()}));
+                        result_array,
+                        array_value<hdl_integer>::from_list(std::vector<hdl_integer>(copies, value_opt.value().get_integer())));
                 } else if (value_opt.value().is_int_array()) {
                     appended = append_array(result_array, value_opt.value().get_int_array(), cur.unpacked_dimension.size());
                 } else {
