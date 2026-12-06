@@ -468,3 +468,43 @@ TEST(type_parameter_extraction, value_declared_with_type_default_user_sorts_afte
     auto result = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
     EXPECT_EQ(result.at(qualified_identifier("Z")).get_integer().get_size(), 8);
 }
+
+// a value parameter typed by a type parameter solves a struct literal like one typed directly by the struct, it used
+// to be reported as unsolvable and collapse to a 1 bit integer when the struct has a nested struct member
+TEST(type_parameter_extraction, value_typed_by_type_parameter_nested_struct_literal) {
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter type T = struct { struct packed { logic [7:0] l; logic [7:0] m; } c; logic [7:0] b; },
+            parameter T X = '{c: '{l: 8'd14, default: 0}, b: 1}
+        )();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
+
+    auto result = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
+
+    ASSERT_TRUE(result.at(qualified_identifier("X")).is_int_array());
+    EXPECT_EQ(result.at(qualified_identifier("X")).get_int_array(), array_value<hdl_integer>::from_list({3584, 1}));
+}
+
+// same with an array member
+TEST(type_parameter_extraction, value_typed_by_type_parameter_array_member_struct_literal) {
+    auto test_pattern = R"(
+        module test_mod #(
+            parameter type T = struct { logic [7:0] a; logic [7:0] b; logic [7:0] d [3]; },
+            parameter T X = '{a: 8'd224, b: 8'd1, default: 0}
+        )();
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
+
+    auto result = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
+
+    ASSERT_TRUE(result.at(qualified_identifier("X")).is_int_array());
+    auto elements = result.at(qualified_identifier("X")).get_int_array().elements();
+    ASSERT_GE(elements.size(), 2u);
+    EXPECT_EQ(elements[0], 224);
+    EXPECT_EQ(elements[1], 1);
+}

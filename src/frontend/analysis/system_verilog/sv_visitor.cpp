@@ -643,8 +643,11 @@ void sv_visitor::exitType_assignment(sv2017::Type_assignmentContext *ctx) {
 void sv_visitor::finalize_pending_composite_type_param() {
     if (!pending_composite_type_param) return;
     if (type_engine.active()) {
-        if (auto t = type_engine.stop_composite_type_declaration("", true))
+        if (auto t = type_engine.stop_composite_type_declaration("", true)) {
             pending_composite_type_param->set_type(t);
+            // parameters declared with it (`T X`) refer to the type parameter, not to a type named T
+            type_engine.add_type_param(pending_composite_type_param->get_name(), t);
+        }
     }
     pending_composite_type_param.reset();
 }
