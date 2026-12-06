@@ -24,6 +24,31 @@ CEREAL_REGISTER_POLYMORPHIC_RELATION(hdl_statement_base, HDL_type_parameter)
 CEREAL_REGISTER_POLYMORPHIC_RELATION(HDL_parameter, HDL_type_parameter)
 
 
+std::optional<qualified_identifier> HDL_type_parameter::type_ref_target() const {
+    if (raw_value && raw_value->is<Type_ref>()) return raw_value->as<Type_ref>().get_target();
+    return std::nullopt;
+}
+
+std::optional<qualified_identifier> HDL_type_parameter::identifier_target() const {
+    if (raw_value && raw_value->is<Identifier_token>()) return raw_value->as<Identifier_token>().get_value();
+    return std::nullopt;
+}
+
+std::optional<qualified_identifier> HDL_type_parameter::referenced_type_name() const {
+    if (auto id = identifier_target()) return id;
+    return type_ref_target();
+}
+
+std::shared_ptr<hdl_type> HDL_type_parameter::bind(const std::map<qualified_identifier, std::shared_ptr<hdl_type>> &known_types) {
+    if (auto target = type_ref_target()) {
+        if (auto it = known_types.find(*target); it != known_types.end()) {
+            type = it->second;
+            return type;
+        }
+    }
+    return type;
+}
+
 bool HDL_type_parameter::equals(const hdl_statement_base& other) const {
     const auto &rhs = static_cast<const HDL_type_parameter&>(other);
     bool ret = equals_common(rhs);

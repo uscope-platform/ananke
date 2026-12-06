@@ -27,6 +27,7 @@
 #include "data_model/HDL/HDL_net.hpp"
 #include "data_model/HDL/HDL_port.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_type_parameter.hpp"
 #include "data_model/HDL/types/hdl_type.hpp"
 #include "data_model/HDL/types/HDL_simple_type.hpp"
 #include "data_model/HDL/statement/hdl_function_statement.hpp"
@@ -56,6 +57,16 @@ public:
         std::vector<std::shared_ptr<HDL_parameter>> out;
         for (const auto &s : statements) {
             if (auto p = std::dynamic_pointer_cast<HDL_parameter>(s)) out.push_back(p);
+        }
+        return out;
+    }
+
+    // `parameter type T` declarations, with the type each is bound to (the unbound ones are left out)
+    std::map<std::string, std::shared_ptr<hdl_type>> get_bound_type_parameters() const {
+        std::map<std::string, std::shared_ptr<hdl_type>> out;
+        for (const auto &s : statements) {
+            if (auto p = std::dynamic_pointer_cast<HDL_type_parameter>(s); p && p->get_type())
+                out[p->get_name()] = p->get_type();
         }
         return out;
     }

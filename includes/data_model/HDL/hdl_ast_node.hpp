@@ -26,6 +26,7 @@
 #include "data_model/HDL/HDL_definitions.hpp"
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
 #include "data_model/HDL/parameters/HDL_value_parameter.hpp"
+#include "data_model/HDL/parameters/HDL_type_parameter.hpp"
 #include "data_model/HDL/HDL_net.hpp"
 #include "data_model/documentation/channel_group.hpp"
 #include "data_model/documentation/processor_instance.hpp"
@@ -62,6 +63,8 @@ public:
     std::shared_ptr<HDL_value_parameter> find_value_parameter(const std::string &s) const;
     // every parameter that holds a value, in declaration order
     std::vector<std::shared_ptr<HDL_value_parameter>> get_value_parameters() const;
+    // every type parameter, in declaration order
+    std::vector<std::shared_ptr<HDL_type_parameter>> get_type_parameters() const;
     bool has_parameter(const std::string &s) const;
 
     std::string get_name() const { return name; }

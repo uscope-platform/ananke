@@ -16,7 +16,12 @@
 #ifndef ANANKE_HDL_TYPE_PARAMETER_HPP
 #define ANANKE_HDL_TYPE_PARAMETER_HPP
 
+#include <map>
+#include <optional>
+
 #include "data_model/HDL/parameters/HDL_parameter.hpp"
+#include "data_model/HDL/parameters/components/token/Identifier_token.hpp"
+#include "data_model/HDL/parameters/components/token/Type_ref.hpp"
 
 // `parameter type T = ...`: binds a type, never a value. The bound type lives in `type`,
 // the expression it was written as (a type reference, an identifier...) in `raw_value`.
@@ -29,6 +34,17 @@ public:
     bool is_type_param() const override {return true;}
 
     bool equals(const hdl_statement_base& other) const override;
+
+    // the target of a `Type_ref` default/override, if that is what the expression is
+    std::optional<qualified_identifier> type_ref_target() const;
+    // the name of a bare identifier default/override (an override written `.T(some_type)`)
+    std::optional<qualified_identifier> identifier_target() const;
+    // either of the above: the name of the type this parameter is defined as
+    std::optional<qualified_identifier> referenced_type_name() const;
+
+    // Binds the parameter to the type its `Type_ref` expression names in `known_types`, if any,
+    // and returns the type it ends up bound to (nullptr when there is none).
+    std::shared_ptr<hdl_type> bind(const std::map<qualified_identifier, std::shared_ptr<hdl_type>> &known_types);
 
     template<class Archive>
     void serialize( Archive & ar ) {

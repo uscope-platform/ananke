@@ -148,8 +148,8 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::process_par
         if (!param) continue;
         by_name[param->get_name()] = param;
         type_map[qualified_identifier(param->get_name())] = param->get_type();
-        if (param->is_type_param() && param->get_type()) {
-            type_ctx[qualified_identifier(param->get_name())] = param->get_type();
+        if (auto type_param = std::dynamic_pointer_cast<HDL_type_parameter>(param); type_param && type_param->get_type()) {
+            type_ctx[qualified_identifier(param->get_name())] = type_param->get_type();
         }
         auto ev = extract_enum_values(param);
         ctx.insert(ev.begin(), ev.end());
@@ -161,21 +161,12 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::process_par
     while (auto next = s.get_next()) {
         auto param = by_name.at(next.value().get_name());
         crash_ctx.parameter = next.value().get_name();
-        if (param->is_type_param()) {
-            std::shared_ptr<hdl_type> resolved_type;
-            if (param->get_expression() && param->get_expression()->is<Type_ref>()) {
-                auto &ref = param->get_expression()->as<Type_ref>();
-                auto it = type_ctx.find(ref.get_target());
-                if (it != type_ctx.end()) {
-                    resolved_type = it->second;
-                    param->set_type(resolved_type);
-                }
-            }
-            if (!resolved_type) resolved_type = param->get_type();
+        if (auto type_param = std::dynamic_pointer_cast<HDL_type_parameter>(param)) {
+            auto resolved_type = type_param->bind(type_ctx);
             if (!resolved_type) {
                 spdlog::warn("Type parameter {} has no resolved type, defaulting to implicit", next.value().get_name());
                 resolved_type = Type_engine::create_primitive_type("implicit");
-                param->set_type(resolved_type);
+                type_param->set_type(resolved_type);
             }
             type_ctx[next.value()] = resolved_type;
             ctx[next.value()] = 0;
@@ -618,9 +609,7 @@ void parameter_solver::propagate_types(std::shared_ptr<hdl_resource_statement> &
         for (const auto &[name, t] : resource->get_typedefs()) {
             if (t) scope_types[name] = t;
         }
-        for (const auto &pp : resource->get_parameter_statements()) {
-            if (pp && pp->is_type_param() && pp->get_type()) scope_types[pp->get_name()] = pp->get_type();
-        }
+        for (const auto &[name, t] : resource->get_bound_type_parameters()) scope_types[name] = t;
         if (!scope_types.empty()) {
             for (const auto &param : resource->get_parameter_statements()) {
                 if (param && param->get_expression())
@@ -653,10 +642,8 @@ std::shared_ptr<hdl_type> resolve_port_type_ref(
     auto tds = resource->get_typedefs();
     auto it = tds.find(q.get_name());
     if (it != tds.end() && it->second) return it->second;
-    for (const auto &pp : resource->get_parameter_statements()) {
-        if (pp->is_type_param() && pp->get_name() == q.get_name() && pp->get_type())
-            return pp->get_type();
-    }
+    if (auto bound = resource->get_bound_type_parameters(); bound.contains(q.get_name()))
+        return bound.at(q.get_name());
     auto ii = imported_types.find(q.get_name());
     if (ii != imported_types.end() && ii->second) return ii->second;
     return t;
@@ -813,8 +800,8 @@ std::map<std::string, std::shared_ptr<hdl_type>> collect_override_scope_types(
         }
     }
     if (parent_node) {
-        for (const auto &p : parent_node->get_parameters()) {
-            if (p && p->is_type_param() && p->get_type()) scope[p->get_name()] = p->get_type();
+        for (const auto &p : parent_node->get_type_parameters()) {
+            if (p->get_type()) scope[p->get_name()] = p->get_type();
         }
     }
     if (parent_node && d_store && !parent_node->get_type().empty()) {
@@ -1328,11 +1315,8 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::solve_compl
         auto parent_spec = d_store->get_elaboratable(parent_node->get_type());
         if (parent_spec.has_value()) {
             parent_resource = parent_spec.value();
-            for (const auto &pp : parent_resource->get_parameter_statements()) {
-                if (pp->is_type_param() && pp->get_type()) {
-                    parent_type_ctx[qualified_identifier(pp->get_name())] = pp->get_type();
-                }
-            }
+            for (const auto &[name, t] : parent_resource->get_bound_type_parameters())
+                parent_type_ctx[qualified_identifier(name)] = t;
         }
     }
 
@@ -1358,15 +1342,9 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::solve_compl
             auto spec_param = spec_it->second;
             if (spec_param->is_type_param()) {
                 bool type_resolved = false;
-                if (param->get_expression() && param->get_expression()->is<Identifier_token>()) {
-                    auto ref_name = param->get_expression()->as<Identifier_token>().get_value();
-                    if (auto t = resolve_dtype_reference(ref_name, parent_type_ctx, parent_resource, d_store)) {
-                        param->set_type(t);
-                        type_resolved = true;
-                    }
-                } else if (param->get_expression() && param->get_expression()->is<Type_ref>()) {
-                    auto ref_name = param->get_expression()->as<Type_ref>().get_target();
-                    if (auto t = resolve_dtype_reference(ref_name, parent_type_ctx, parent_resource, d_store)) {
+                auto override_type = std::dynamic_pointer_cast<HDL_type_parameter>(param);
+                if (auto ref_name = override_type ? override_type->referenced_type_name() : std::nullopt) {
+                    if (auto t = resolve_dtype_reference(*ref_name, parent_type_ctx, parent_resource, d_store)) {
                         param->set_type(t);
                         type_resolved = true;
                     }
@@ -1451,8 +1429,8 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::solve_compl
     }
 
     // type parameters should be resolved at the binding stage, not where used (for example in $bits() calls)
-    for (const auto &param : work.node->get_parameters()) {
-        if (!param || !param->is_type_param() || !param->get_type()) continue;
+    for (const auto &param : work.node->get_type_parameters()) {
+        if (!param->get_type()) continue;
         if (!override_by_name.contains(param->get_name())) continue;
         param->set_type(resolve_type_dims(param->get_type(), ctx));
     }
@@ -1469,10 +1447,8 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::solve_compl
 
     for (const auto &param : work.node->get_parameters()) {
         std::optional<qualified_identifier> dtype_ref;
-        if (auto expr = param->get_expression(); param->is_type_param() && expr) {
-            if (expr->is<Identifier_token>())
-                dtype_ref = expr->as<Identifier_token>().get_value();
-        }
+        if (auto type_param = std::dynamic_pointer_cast<HDL_type_parameter>(param))
+            dtype_ref = type_param->identifier_target();
         for(auto &dep: param->get_dependencies().data) {
             if (ctx.contains(dep)) continue;
             if (dtype_ref.has_value() && dep == dtype_ref.value()) continue;

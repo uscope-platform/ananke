@@ -95,6 +95,14 @@ std::vector<std::shared_ptr<HDL_value_parameter>> hdl_ast_node::get_value_parame
     return out;
 }
 
+std::vector<std::shared_ptr<HDL_type_parameter>> hdl_ast_node::get_type_parameters() const {
+    std::vector<std::shared_ptr<HDL_type_parameter>> out;
+    for (const auto &e : parameters) {
+        if (auto t = std::dynamic_pointer_cast<HDL_type_parameter>(e)) out.push_back(t);
+    }
+    return out;
+}
+
 bool hdl_ast_node::has_parameter(const std::string &s) const {
     return find_parameter(s) != nullptr;
 }
