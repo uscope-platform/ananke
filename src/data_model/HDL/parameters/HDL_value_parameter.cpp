@@ -123,6 +123,10 @@ std::expected<resolved_parameter, solver_errors> HDL_value_parameter::cast_resul
                 val = val.truncate_to(static_cast<int64_t>(width));
                 val.set_signed(false);
             }
+            // A declared integral type holds as many bits as it spans, an untyped parameter keeps the value as is
+            if (!t.get_implicit() && width > 0 && width <= 64)
+                val = t.get_signed() ? val.sign_extend(static_cast<int64_t>(width))
+                                     : val.truncate_to(static_cast<int64_t>(width));
             val.set_size(width);
             return val;
         }

@@ -1453,3 +1453,36 @@ TEST(parameter_extraction, streaming_unpacked_struct_with_array_member) {
     ASSERT_NE(c, nullptr);
     EXPECT_EQ(c->get_numeric_value(), 1);
 }
+
+TEST(parameter_extraction, parameter_list_inherits_previous_type) {
+    auto test_pattern = R"(
+        module top #(parameter [3:0] A = 1, B = 16, C = 'h1F, parameter D = 300, int E = 70000)();
+            localparam logic [7:0] L1 = 1, L2 = 260;
+            parameter [3:0] P1 = 2, P2 = 17;
+            parameter int P3 = 100000, P4 = 200000;
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resources = analyzer.analyze("", test_pattern).value();
+    std::shared_ptr<data_store> d_store = std::make_shared<data_store>(true, "/tmp/test_data_store");
+    std::shared_ptr<settings_store> s_store = std::make_shared<settings_store>(true, "/tmp/test_data_store", "test_profile");
+    d_store->store_file({"/dev/zero", "file_hash", resources});
+    HDL_ast_builder_v2 b2(s_store, d_store, Depfile());
+    auto ast = b2.build_ast(std::vector<std::string>({"top"}))[0];
+
+    // a parameter without a type takes the one of the previous parameter in its list (IEEE 1800-2017 6.20.2)
+    auto value = [&](const std::string &name) {
+        auto p = ast->find_value_parameter(name);
+        EXPECT_NE(p, nullptr) << name;
+        return p ? p->get_numeric_value().value().get_value() : -1;
+    };
+    EXPECT_EQ(value("A"), 1);
+    EXPECT_EQ(value("B"), 0);    // 16 in 4 bits
+    EXPECT_EQ(value("C"), 15);
+    EXPECT_EQ(value("D"), 300);  // new parameter-port declaration without a type is untyped again
+    EXPECT_EQ(value("E"), 70000);
+    EXPECT_EQ(value("L1"), 1);
+    EXPECT_EQ(value("L2"), 4);   // 260 in 8 bits
+    EXPECT_EQ(value("P2"), 1);   // 17 in 4 bits
+    EXPECT_EQ(value("P4"), 200000);
+}

@@ -230,6 +230,16 @@ std::shared_ptr<hdl_type> Type_engine::with_name_dimensions(
     return combine_dimensions(type, {}, dimensions);
 }
 
+void Type_engine::begin_param_list() {
+    param_list_active = true;
+    param_list_packed.reset();
+}
+
+void Type_engine::end_param_list() {
+    param_list_active = false;
+    param_list_packed.reset();
+}
+
 void Type_engine::start_range() {
     r_factory.start();
 }
@@ -304,6 +314,10 @@ std::shared_ptr<hdl_type> Type_engine::finalize_type() {
     auto [packed, unpacked] = r_factory.get_dimensions();
     r_factory.stop();
     r_factory.clear();
+    if (param_list_active) {
+        if (!param_list_packed) param_list_packed = packed;
+        else if (packed.empty()) packed = *param_list_packed;
+    }
     // Simple and external types are always returned as copies, callers change them
     if (!packed.empty() || !unpacked.empty() || current_type->is<HDL_simple_type>() || current_type->is<HDL_external_type>())
         return combine_dimensions(current_type, packed, unpacked);

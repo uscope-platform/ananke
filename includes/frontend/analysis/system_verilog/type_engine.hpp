@@ -59,6 +59,11 @@ public:
     static std::shared_ptr<hdl_type> with_name_dimensions(
         const std::shared_ptr<hdl_type> &type, const std::vector<dimension_t> &dimensions);
 
+    // The names of a parameter declaration without a type of their own take the packed dimensions of the
+    // previous one (IEEE 1800-2017 6.20.2)
+    void begin_param_list();
+    void end_param_list();
+
     void start_range();
     void stop_range();
     void open_range();
@@ -137,6 +142,8 @@ private:
     std::vector<HDL_enum_type> enum_stack;
     std::vector<HDL_union_type> union_stack;
     std::shared_ptr<hdl_type> current_type;
+    bool param_list_active = false;
+    std::optional<std::vector<dimension_t>> param_list_packed;
     std::shared_ptr<hdl_type> pending_enum_base;
 
 };

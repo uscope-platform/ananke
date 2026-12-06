@@ -2022,10 +2022,12 @@ void sv_visitor::enterParameter_declaration(sv2017::Parameter_declarationContext
     }
     auto resolved = setup_data_type(ctx->data_type_or_implicit());
     type_engine.start_range();
+    type_engine.begin_param_list();
     params_factory.set_type(resolved);
 }
 
 void sv_visitor::exitParameter_declaration(sv2017::Parameter_declarationContext *ctx) {
+    type_engine.end_param_list();
     finalize_pending_composite_type_param();
     params_factory.set_type(std::make_shared<HDL_simple_type>() );
     in_param_declaration = false;
@@ -2037,6 +2039,7 @@ void sv_visitor::enterParameter_port_declaration(sv2017::Parameter_port_declarat
         in_param_declaration = true;
         auto resolved = setup_data_type(ctx->data_type());
         type_engine.start_range();
+        type_engine.begin_param_list();
         params_factory.set_type(resolved);
         return;
     }
@@ -2079,7 +2082,10 @@ void sv_visitor::enterParameter_port_declaration(sv2017::Parameter_port_declarat
 }
 
 void sv_visitor::exitParameter_port_declaration(sv2017::Parameter_port_declarationContext *ctx) {
-    if (ctx->data_type()) in_param_declaration = false;
+    if (ctx->data_type()) {
+        in_param_declaration = false;
+        type_engine.end_param_list();
+    }
     finalize_pending_composite_type_param();
 }
 
@@ -3110,10 +3116,12 @@ void sv_visitor::enterLocal_parameter_declaration(sv2017::Local_parameter_declar
     in_param_declaration = true;
     auto resolved = setup_data_type(ctx->data_type_or_implicit());
     type_engine.start_range();
+    type_engine.begin_param_list();
     params_factory.set_type(resolved);
 }
 
 void sv_visitor::exitLocal_parameter_declaration(sv2017::Local_parameter_declarationContext *ctx) {
+    type_engine.end_param_list();
     finalize_pending_composite_type_param();
     params_factory.set_type(std::make_shared<HDL_simple_type>() );
     in_param_declaration = false;
