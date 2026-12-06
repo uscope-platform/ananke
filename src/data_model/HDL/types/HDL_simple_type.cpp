@@ -86,7 +86,6 @@ std::optional<resolved_type> HDL_simple_type::evaluate_type(const std::map<quali
         if (!(f_b.has_value() && s_b.has_value()) || !f_b.value().is_integer() || !s_b.value().is_integer()) return std::nullopt;
         auto diff = span_size(f_b.value().get_integer(), s_b.value().get_integer());
         result.unpacked_sizes.push_back(diff.get_value());
-        result.unpacked_ascending.push_back(f_b.value().get_integer() < s_b.value().get_integer());
         result.unpacked_left.push_back(f_b.value().get_integer().get_value());
         result.unpacked_right.push_back(s_b.value().get_integer().get_value());
     }

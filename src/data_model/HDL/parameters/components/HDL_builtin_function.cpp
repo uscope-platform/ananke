@@ -765,13 +765,8 @@ std::optional<resolved_type> resolve_argument_type(
 std::vector<type_dimension> collect_dimensions(const resolved_type &t) {
     std::vector<type_dimension> dims;
     for (size_t i = 0; i < t.unpacked_sizes.size(); i++) {
-        bool asc = i < t.unpacked_ascending.size() ? t.unpacked_ascending[i] : false;
-        int64_t left = i < t.unpacked_left.size()
-            ? t.unpacked_left[i]
-            : (asc ? 0 : static_cast<int64_t>(t.unpacked_sizes[i]) - 1);
-        int64_t right = i < t.unpacked_right.size()
-            ? t.unpacked_right[i]
-            : (asc ? static_cast<int64_t>(t.unpacked_sizes[i]) - 1 : 0);
+        int64_t left = i < t.unpacked_left.size() ? t.unpacked_left[i] : static_cast<int64_t>(t.unpacked_sizes[i]) - 1;
+        int64_t right = i < t.unpacked_right.size() ? t.unpacked_right[i] : 0;
         dims.push_back({t.unpacked_sizes[i], left, right});
     }
     for (size_t i = 0; i < t.packed_sizes.size(); i++) {

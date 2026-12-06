@@ -87,7 +87,6 @@ std::optional<resolved_type> HDL_enum_type::evaluate_type(
         hdl_integer diff;
         diff.set_value(span + 1);
         base_result->unpacked_sizes.push_back(diff.get_value());
-        base_result->unpacked_ascending.push_back(f_b.value().get_integer() < s_b.value().get_integer());
         base_result->unpacked_left.push_back(f_b.value().get_integer().get_value());
         base_result->unpacked_right.push_back(s_b.value().get_integer().get_value());
     }

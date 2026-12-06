@@ -75,7 +75,8 @@ std::string print_values_only(const Concatenation &c, size_t max_len = 160) {
 // mutating members.
 struct concat_expected_sizing {    bool packing = false;
     std::vector<uint64_t> unpacked_dimension;
-    std::vector<bool> unpacked_ascending;
+    std::vector<int64_t> unpacked_left;
+    std::vector<int64_t> unpacked_right;
     int64_t container_size = 0;
     std::vector<struct_member_resolved_type> fields_sizes;
     std::vector<std::optional<resolved_type>> child_sizing;
@@ -105,16 +106,14 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
     if (s.struct_sizes.empty()) {
         resolved_type content_sizes;
         d.unpacked_dimension = s.unpacked_sizes;
-        d.unpacked_ascending = s.unpacked_ascending;
+        d.unpacked_left = s.unpacked_left;
+        d.unpacked_right = s.unpacked_right;
         if (!s.packed_sizes.empty() || !s.unpacked_sizes.empty()) {
             if (!s.unpacked_sizes.empty()) {
                 // Dimensions are listed outermost first: this literal fills the
                 // first one and every component gets the remaining ones.
                 if (s.unpacked_sizes.size() > 1) {
                     content_sizes.unpacked_sizes.insert(content_sizes.unpacked_sizes.end(), s.unpacked_sizes.begin() + 1, s.unpacked_sizes.end());
-                    if (s.unpacked_ascending.size() == s.unpacked_sizes.size()) {
-                        content_sizes.unpacked_ascending.insert(content_sizes.unpacked_ascending.end(), s.unpacked_ascending.begin() + 1, s.unpacked_ascending.end());
-                    }
                     if (s.unpacked_left.size() == s.unpacked_sizes.size() && s.unpacked_right.size() == s.unpacked_sizes.size()) {
                         content_sizes.unpacked_left.assign(s.unpacked_left.begin() + 1, s.unpacked_left.end());
                         content_sizes.unpacked_right.assign(s.unpacked_right.begin() + 1, s.unpacked_right.end());
@@ -147,7 +146,8 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
             element.packed_struct = true;
             element.struct_sizes = s.struct_sizes;
             d.unpacked_dimension = s.unpacked_sizes;
-            d.unpacked_ascending = s.unpacked_ascending;
+            d.unpacked_left = s.unpacked_left;
+            d.unpacked_right = s.unpacked_right;
             for (auto &cs : d.child_sizing) cs = element;
             d.fields_sizes.clear();
             return d;
@@ -172,7 +172,6 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
             resolved_type rt;
             rt.packed_sizes = s.struct_sizes[i].packed_sizes;
             rt.unpacked_sizes = s.struct_sizes[i].unpacked_sizes;
-            rt.unpacked_ascending = s.struct_sizes[i].unpacked_ascending;
             rt.struct_sizes = s.struct_sizes[i].members;
             if (!s.struct_sizes[i].members.empty()) {
                 rt.packed_struct = true;
@@ -527,13 +526,15 @@ std::optional<resolved_type> Concatenation::resolve_expression_type(
     // derive_concat_sizing); without one the construction defaults apply.
     bool packing_l = false;
     std::vector<uint64_t> unpacked_dimension_l;
-    std::vector<bool> unpacked_ascending_l;
+    std::vector<int64_t> unpacked_left_l;
+    std::vector<int64_t> unpacked_right_l;
     std::vector<std::optional<resolved_type>> child_sizing(components.size());
     if (expected_type) {
         auto derived = derive_concat_sizing(*expected_type, components.size());
         packing_l = derived.packing;
         unpacked_dimension_l = std::move(derived.unpacked_dimension);
-        unpacked_ascending_l = std::move(derived.unpacked_ascending);
+        unpacked_left_l = std::move(derived.unpacked_left);
+        unpacked_right_l = std::move(derived.unpacked_right);
         child_sizing = std::move(derived.child_sizing);
     }
     resolved_type result;
@@ -558,18 +559,19 @@ std::optional<resolved_type> Concatenation::resolve_expression_type(
     }
     if (!unpacked_dimension_l.empty()) {
         result.unpacked_sizes = unpacked_dimension_l;
-        result.unpacked_ascending = unpacked_ascending_l;
-        result.unpacked_left.clear();
-        result.unpacked_right.clear();
-        for (size_t i = 0; i < unpacked_dimension_l.size(); i++) {
-            bool asc = i < unpacked_ascending_l.size() ? unpacked_ascending_l[i] : false;
-            int64_t sz = static_cast<int64_t>(unpacked_dimension_l[i]);
-            result.unpacked_left.push_back(asc ? 0 : sz - 1);
-            result.unpacked_right.push_back(asc ? sz - 1 : 0);
+        result.unpacked_left = unpacked_left_l;
+        result.unpacked_right = unpacked_right_l;
+        // Without declared bounds the dimensions count down to zero
+        if (result.unpacked_left.size() != unpacked_dimension_l.size() || result.unpacked_right.size() != unpacked_dimension_l.size()) {
+            result.unpacked_left.clear();
+            result.unpacked_right.clear();
+            for (const auto size : unpacked_dimension_l) {
+                result.unpacked_left.push_back(static_cast<int64_t>(size) - 1);
+                result.unpacked_right.push_back(0);
+            }
         }
     } else {
         result.unpacked_sizes.push_back(components.size());
-        result.unpacked_ascending.push_back(true);
         result.unpacked_left.push_back(0);
         result.unpacked_right.push_back(static_cast<int64_t>(components.size()) - 1);
     }

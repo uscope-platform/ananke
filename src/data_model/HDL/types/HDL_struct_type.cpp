@@ -43,7 +43,6 @@ std::optional<resolved_type> HDL_struct_type::evaluate_type(
         if (!s) return std::nullopt;
         smrt.packed_sizes = s->packed_sizes;
         smrt.unpacked_sizes = s->unpacked_sizes;
-        smrt.unpacked_ascending = s->unpacked_ascending;
         smrt.members = s->struct_sizes;
         for (auto &ps : s->packed_sizes)
             member_width *= ps;
@@ -69,7 +68,6 @@ std::optional<resolved_type> HDL_struct_type::evaluate_type(
         if (!(f_b.has_value() && s_b.has_value()) || !f_b.value().is_integer() || !s_b.value().is_integer()) return std::nullopt;
         auto diff = span_size(f_b.value().get_integer(), s_b.value().get_integer());
         result.unpacked_sizes.push_back(diff.get_value());
-        result.unpacked_ascending.push_back(f_b.value().get_integer() < s_b.value().get_integer());
         result.unpacked_left.push_back(f_b.value().get_integer().get_value());
         result.unpacked_right.push_back(s_b.value().get_integer().get_value());
     }

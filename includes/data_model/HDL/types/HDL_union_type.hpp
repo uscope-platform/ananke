@@ -43,7 +43,6 @@ public:
                 if (!s) return std::nullopt;
                 smrt.packed_sizes = s->packed_sizes;
                 smrt.unpacked_sizes = s->unpacked_sizes;
-                smrt.unpacked_ascending = s->unpacked_ascending;
                 smrt.members = s->struct_sizes;
                 for (auto &ps : s->packed_sizes) member_width *= ps;
                 for (auto &us : s->unpacked_sizes) member_width *= us;
@@ -52,7 +51,6 @@ public:
                 if (!s) return std::nullopt;
                 smrt.packed_sizes = s->packed_sizes;
                 smrt.unpacked_sizes = s->unpacked_sizes;
-                smrt.unpacked_ascending = s->unpacked_ascending;
                 smrt.members = s->struct_sizes;
                 for (auto &ps : s->packed_sizes) member_width *= ps;
                 for (auto &us : s->unpacked_sizes) member_width *= us;
@@ -61,7 +59,6 @@ public:
                 if (!s) return std::nullopt;
                 smrt.packed_sizes = s->packed_sizes;
                 smrt.unpacked_sizes = s->unpacked_sizes;
-                smrt.unpacked_ascending = s->unpacked_ascending;
                 for (auto &ps : s->packed_sizes) member_width *= ps;
                 for (auto &us : s->unpacked_sizes) member_width *= us;
             } else {
@@ -69,7 +66,6 @@ public:
                 if (!s) return std::nullopt;
                 smrt.packed_sizes = s->packed_sizes;
                 smrt.unpacked_sizes = s->unpacked_sizes;
-                smrt.unpacked_ascending = s->unpacked_ascending;
                 for (auto &ps : s->packed_sizes) member_width *= ps;
                 for (auto &us : s->unpacked_sizes) member_width *= us;
             }
