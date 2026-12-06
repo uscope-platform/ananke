@@ -455,6 +455,31 @@ std::shared_ptr<hdl_type> with_use_site_dims(
     if (def->is<HDL_union_type>()) return def->with_outer_dimensions(packed, {});
     return def->with_outer_dimensions(packed, unpacked);
 }
+
+// A struct or union typedef can have members declared with a package type (`pkg::t member`). Swap those references for
+// the package typedefs, keeping the dimensions written on the member, so the width of the whole type is known.
+void resolve_package_members(const std::shared_ptr<hdl_type> &t, const std::shared_ptr<data_store> &d_store, int depth = 0) {
+    if (!t || !d_store || depth > 16) return;
+    auto resolve = [&](std::vector<struct_member> &members) {
+        for (auto &m : members) {
+            if (m.type && m.type->is<HDL_external_type>()) {
+                auto ext = m.type->as<HDL_external_type>();
+                const auto q = ext.get_value();
+                if (!q.get_package_prefix().empty()) {
+                    auto owner = d_store->get_package_typedef_owner(q.get_package_prefix().back(), q.get_name());
+                    if (owner.has_value()) {
+                        auto typedefs = owner.value()->get_typedefs();
+                        auto it = typedefs.find(q.get_name());
+                        if (it != typedefs.end() && it->second) m.type = with_use_site_dims(it->second, ext);
+                    }
+                }
+            }
+            resolve_package_members(m.type, d_store, depth + 1);
+        }
+    };
+    if (auto st = std::dynamic_pointer_cast<HDL_struct_type>(t)) resolve(st->member);
+    else if (auto un = std::dynamic_pointer_cast<HDL_union_type>(t)) resolve(un->members);
+}
 } // namespace
 
 void parameter_solver::propagate_imports(std::shared_ptr<hdl_resource_statement> &resource,
@@ -510,7 +535,9 @@ void parameter_solver::propagate_imports(std::shared_ptr<hdl_resource_statement>
 
 void parameter_solver::propagate_types(std::shared_ptr<hdl_resource_statement> &resource, const std::shared_ptr<data_store> &d_store,
     const std::map<std::string, std::shared_ptr<hdl_type>> &imported_types) {
+    for (const auto &[name, typedef_type] : resource->get_typedefs()) resolve_package_members(typedef_type, d_store);
     for (const auto &param : resource->get_parameter_statements()) {
+        resolve_package_members(param->get_type(), d_store);
         // If the parameter type itself is directly an external type
         if (param->get_type()->is<HDL_external_type>()) {
             auto &ext = param->get_type()->as<HDL_external_type>();

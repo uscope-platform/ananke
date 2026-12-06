@@ -1953,6 +1953,12 @@ void sv_visitor::exitPackage_or_class_scoped_path(sv2017::Package_or_class_scope
     if (type_engine.active() && ctx->DOUBLE_COLON().empty()) {
         type_engine.set_type(ctx->getText());
     }
+    if (type_engine.active() && !ctx->DOUBLE_COLON().empty() &&
+        dynamic_cast<sv2017::Data_typeContext *>(ctx->parent)) {
+        // A package-scoped member type is resolved against the package by the solver
+        type_engine.set_current_member_type(std::make_shared<HDL_external_type>(
+            sv_parsing_helpers::parse_qualified_identifier(ctx)));
+    }
     if(!ctx->DOUBLE_COLON().empty()){
         // Inside a class the reference is already captured precisely where it
         // belongs (property type, method body): filing the module-oriented

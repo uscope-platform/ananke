@@ -198,6 +198,9 @@ nlohmann::json HDL_value_parameter::dump() {
         // width and signedness of the solved value, next to the declared type
         ret["size"] = solved_value.value().get_integer().get_size();
         ret["signed"] = solved_value.value().get_integer().get_signed();
+        // "value" saturates past 64 bits, the hex string keeps the full value
+        if (solved_value.value().get_integer().is_wide())
+            ret["wide_value"] = "0x" + solved_value.value().get_integer().to_wide().str(0, std::ios_base::hex);
     }
     else if (solved_value.value().is_int_array()) {
         ret["type"] = "array_parameter";
