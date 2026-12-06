@@ -170,12 +170,93 @@ TEST(sv_combinational_logic, multiple_declarators_become_separate_signals) {
     check_res.add_statement(make_net("b", net_type_t::wire, pair));
     check_res.add_statement(make_net("c", net_type_t::wire, pair));
     check_res.add_statement(make_var("mem", make_type("reg", {range("7", "0")}, {range("0", "15")})));
-    // per-name unpacked shapes cannot be told apart once declarators share a
-    // type, so they are dropped rather than misattributed
-    check_res.add_statement(make_var("x", make_type("reg")));
+    check_res.add_statement(make_var("x", make_type("reg", {}, {range("3", "0")})));
     check_res.add_statement(make_var("y", make_type("reg")));
 
     ASSERT_EQ(resource, check_res);
+}
+
+TEST(sv_combinational_logic, each_name_has_its_own_unpacked_dimensions) {
+    auto resource = analyze_module(R"(
+        module m();
+            typedef logic [3:0] nib_t;
+            wire [7:0] a [0:1], b, c [0:2][3:0];
+            logic [7:0] d [0:3], e [1:0];
+            nib_t f [0:1], g, h [0:2];
+            nib_t [1:0] i [0:3], j;
+        endmodule
+    )");
+
+    auto byte_range = range("7", "0");
+    auto nib = range("3", "0");
+    auto check_res = make_check_res();
+    check_res.add_typedef("nib_t", resource.get_typedefs().at("nib_t"));
+    check_res.add_statement(make_net("a", net_type_t::wire, make_type("", {byte_range}, {range("0", "1")})));
+    check_res.add_statement(make_net("b", net_type_t::wire, make_type("", {byte_range})));
+    check_res.add_statement(make_net("c", net_type_t::wire, make_type("", {byte_range}, {range("0", "2"), range("3", "0")})));
+    check_res.add_statement(make_var("d", make_type("logic", {byte_range}, {range("0", "3")})));
+    check_res.add_statement(make_var("e", make_type("logic", {byte_range}, {range("1", "0")})));
+    check_res.add_statement(make_var("f", make_type("logic", {nib}, {range("0", "1")})));
+    check_res.add_statement(make_var("g", make_type("logic", {nib})));
+    check_res.add_statement(make_var("h", make_type("logic", {nib}, {range("0", "2")})));
+    // The dimension written after the type name sits inside the ones of each name
+    check_res.add_statement(make_var("i", make_type("logic", {nib}, {range("0", "3"), range("1", "0")})));
+    check_res.add_statement(make_var("j", make_type("logic", {nib}, {range("1", "0")})));
+
+    ASSERT_EQ(resource, check_res);
+}
+
+TEST(sv_combinational_logic, ansi_ports_keep_their_dimensions) {
+    auto resource = analyze_module(R"(
+        module m #(parameter W = 8) (
+            input logic [7:0] a,
+            output logic [3:0] q,
+            input logic [7:0] p [0:3],
+            input [3:0] i,
+            input logic [W-1:0] d [1:0][0:2],
+            input wire logic [1:0] n,
+            output int count,
+            input pkg::word_t w [0:1],
+            input imported_t x [0:2],
+            input logic flag,
+            input logic [$clog2(W)-1:0] c,
+            input logic [3:0] def = 4'h3,
+            output logic [1:0] last
+        );
+        endmodule
+    )");
+
+    auto width = bounds_t{binary(id("W"), Expression_v2::subtract, num("1")), num("0")};
+    std::map<std::string, std::shared_ptr<hdl_type>> expected = {
+        {"a", make_type("logic", {range("7", "0")})},
+        {"q", make_type("logic", {range("3", "0")})},
+        {"p", make_type("logic", {range("7", "0")}, {range("0", "3")})},
+        {"i", make_type("", {range("3", "0")})},
+        {"d", make_type("logic", {width}, {range("1", "0"), range("0", "2")})},
+        {"n", make_type("logic", {range("1", "0")})},
+        {"count", make_type("int")},
+        {"flag", make_type("logic")},
+        {"def", make_type("logic", {range("3", "0")})},
+        {"last", make_type("logic", {range("1", "0")})}
+    };
+    auto ports = resource.get_port_specs();
+    for (const auto &[name, type] : expected) {
+        ASSERT_TRUE(ports.contains(name)) << name;
+        ASSERT_TRUE(ports.at(name).type) << name;
+        EXPECT_TRUE(ports.at(name).type->is_equal(*type)) << name;
+    }
+    ASSERT_TRUE(ports.at("c").type);
+    auto call_dims = ports.at("c").type->as<HDL_simple_type>().get_packed_dimensions();
+    ASSERT_EQ(call_dims.size(), 1);
+    EXPECT_NE(call_dims[0].first_bound->print().find("$clog2"), std::string::npos) << call_dims[0].first_bound->print();
+    // Types declared elsewhere stay references, with the dimensions of the port
+    for (const auto &[name, last] : std::map<std::string, std::string>{{"w", "1"}, {"x", "2"}}) {
+        ASSERT_TRUE(ports.contains(name)) << name;
+        ASSERT_TRUE(ports.at(name).type && ports.at(name).type->is<HDL_external_type>()) << name;
+        auto dims = ports.at(name).type->get_unpacked_dimensions();
+        ASSERT_EQ(dims.size(), 1) << name;
+        EXPECT_TRUE(dims[0] == (dimension_t{num("0"), num(last), false})) << name;
+    }
 }
 
 TEST(sv_combinational_logic, typedef_typed_variables_are_signals) {
@@ -686,8 +767,9 @@ TEST(sv_combinational_logic, logic_does_not_disturb_neighbouring_constructs) {
     )");
 
     std::unordered_map<std::string, HDL_port> check_ports;
-    check_ports["i"] = {input_port};
-    check_ports["o"] = {output_port};
+    auto width = binary(id("W"), Expression_v2::subtract, num("1"));
+    check_ports["i"] = {input_port, {}, make_type("", {{width, num("0")}})};
+    check_ports["o"] = {output_port, {}, make_type("", {{width, num("0")}})};
 
     hdl_function_statement check_f;
     check_f.set_language(hdl_language::system_verilog);
@@ -703,7 +785,6 @@ TEST(sv_combinational_logic, logic_does_not_disturb_neighbouring_constructs) {
     check_inst->add_port_connection("d", {HDL_net("mid")});
     check_inst->add_port_connection("q", {HDL_net("o")});
 
-    auto width = binary(id("W"), Expression_v2::subtract, num("1"));
     auto check_res = make_check_res();
     check_res.set_ports(check_ports);
     check_res.add_statement(make_param("W", "4"));

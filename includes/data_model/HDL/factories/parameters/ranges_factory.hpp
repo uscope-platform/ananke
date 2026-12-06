@@ -31,6 +31,9 @@ public:
     void stop();
     void advance_range();
     void clear();
+    // Dimensions closed between these two calls are unpacked ones of a single declared name
+    void begin_name_dimensions();
+    [[nodiscard]] std::vector<dimension_t> take_name_dimensions();
     [[nodiscard]] bool active()const override {return is_active;}
     [[nodiscard]] std::pair<std::vector<dimension_t>,std::vector<dimension_t>> get_dimensions() const;
 
@@ -50,6 +53,7 @@ private:
     mode status = first_bound;
     dimensions_stage stage = packed;
     dimension_t current_dim{};
+    size_t name_start = 0;
     std::string name;
     std::vector<dimension_t> packed_dimensions{};
     std::vector<dimension_t> unpacked_dimensions{};

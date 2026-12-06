@@ -38,6 +38,19 @@ void ranges_factory::clear() {
     packed_dimensions.clear();
     unpacked_dimensions.clear();
     current_dim = dimension_t();
+    name_start = 0;
+}
+
+void ranges_factory::begin_name_dimensions() {
+    stage = unpacked;
+    name_start = unpacked_dimensions.size();
+}
+
+std::vector<dimension_t> ranges_factory::take_name_dimensions() {
+    const auto first = unpacked_dimensions.begin() + static_cast<std::ptrdiff_t>(name_start);
+    std::vector<dimension_t> taken(first, unpacked_dimensions.end());
+    unpacked_dimensions.erase(first, unpacked_dimensions.end());
+    return taken;
 }
 
 std::pair<std::vector<dimension_t>, std::vector<dimension_t>> ranges_factory::get_dimensions() const {

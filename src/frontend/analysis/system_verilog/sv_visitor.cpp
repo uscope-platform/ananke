@@ -479,10 +479,12 @@ void sv_visitor::exitTf_port_declaration(sv2017::Tf_port_declarationContext *ctx
 void sv_visitor::enterList_of_tf_variable_identifiers_item(sv2017::List_of_tf_variable_identifiers_itemContext *ctx) {
     if (!f_factory.is_active() || !dynamic_cast<sv2017::Tf_port_declarationContext *>(ctx->parent->parent)) return;
     // The declared type is complete once the first name is reached
-    if (in_function_argument_decl) {
+    if (!pending_argument_type) {
         auto *declaration = static_cast<sv2017::Tf_port_declarationContext *>(ctx->parent->parent);
         pending_argument_type = finish_argument_type(declaration->data_type_or_implicit());
     }
+    in_function_argument_decl = true;
+    type_engine.begin_name_dimensions();
     if (ctx->ASSIGN()) f_factory.start_default_value();
 }
 
@@ -490,11 +492,11 @@ void sv_visitor::exitList_of_tf_variable_identifiers_item(sv2017::List_of_tf_var
     if (!f_factory.is_active() || !dynamic_cast<sv2017::Tf_port_declarationContext *>(ctx->parent->parent)) return;
     std::shared_ptr<Expression_base> value;
     if (ctx->ASSIGN()) value = f_factory.take_default_value();
+    const auto dimensions = type_engine.take_name_dimensions();
+    in_function_argument_decl = false;
     if (!ctx->identifier()) return;
     const auto name = ctx->identifier()->getText();
-    // Unpacked arguments are not converted to
-    f_factory.add_argument(name, ctx->variable_dimension().empty() && pending_argument_type
-                                     ? *pending_argument_type : nullptr);
+    f_factory.add_argument(name, Type_engine::with_name_dimensions(*pending_argument_type, dimensions));
     if (value) f_factory.set_argument_default(name, value);
 }
 
@@ -906,7 +908,62 @@ void sv_visitor::exitSource_text(sv2017::Source_textContext *ctx) {
     collect_declared_names(ctx, declared_names);
 }
 
+void sv_visitor::enterVariable_decl_assignment(sv2017::Variable_decl_assignmentContext *ctx) {
+    // Struct members are declared the same way and are handled with their type
+    if (!capturing_names() || !dynamic_cast<sv2017::Data_declarationContext *>(ctx->parent->parent)) return;
+    if (f_factory.is_active()) pending_function_local_init = f_factory.get_last_value();
+    type_engine.begin_name_dimensions();
+}
+
+void sv_visitor::exitVariable_decl_assignment(sv2017::Variable_decl_assignmentContext *ctx) {
+    if (!capturing_names() || !dynamic_cast<sv2017::Data_declarationContext *>(ctx->parent->parent)) return;
+    declared_name_t entry;
+    entry.dimensions = type_engine.take_name_dimensions();
+    if (!ctx->identifier()) return;
+    entry.name = ctx->identifier()->getText();
+    // Only if a fresh expression completed during this name, otherwise the last value is stale
+    if (f_factory.is_active() && ctx->ASSIGN() && ctx->expression()) {
+        auto value = f_factory.get_last_value();
+        if (value != pending_function_local_init) entry.initializer = value;
+    }
+    declaration_names.push_back(entry);
+}
+
+void sv_visitor::enterNet_decl_assignment(sv2017::Net_decl_assignmentContext *) {
+    if (capturing_module_signal) type_engine.begin_name_dimensions();
+}
+
+void sv_visitor::exitNet_decl_assignment(sv2017::Net_decl_assignmentContext *ctx) {
+    if (!capturing_module_signal) return;
+    auto dimensions = type_engine.take_name_dimensions();
+    if (ctx->identifier()) declaration_names.push_back({ctx->identifier()->getText(), dimensions, nullptr});
+}
+
+void sv_visitor::add_function_locals(const std::shared_ptr<hdl_type> &type) {
+    for (const auto &entry : declaration_names) {
+        auto param = std::make_shared<HDL_parameter>(entry.name);
+        param->set_type(Type_engine::with_name_dimensions(type, entry.dimensions));
+        f_factory.add_local_variable(param);
+        // Preserve `type x = <expr>;` initializers by desugaring to a bare
+        // declaration plus an assignment in body position: the existing
+        // solver machinery (deps, substitution, walk_body seeding) then
+        // applies unchanged. Not inside loops (loop machinery owns for-init
+        // and loop-body decls).
+        if (loops_factory.in_loop() || !entry.initializer) continue;
+        auto stmt = std::make_shared<hdl_assignment_statement>();
+        stmt->set_target(entry.name);
+        stmt->set_value(entry.initializer);
+        f_factory.add_statement(stmt);
+        if (conditionals_factory.is_active()) {
+            auto last = f_factory.pop_last();
+            if (last) conditionals_factory.add_statement(last);
+        }
+    }
+    pending_function_local_init.reset();
+}
+
 void sv_visitor::enterData_declaration(sv2017::Data_declarationContext *ctx) {
+    declaration_names.clear();
     track_enum_declaration(ctx);
     // `import pkg::*;` and net declarations also reduce through
     // data_declaration. They are handled by their own visitors
@@ -956,7 +1013,6 @@ void sv_visitor::enterData_declaration(sv2017::Data_declarationContext *ctx) {
             // Anonymous struct/union local: same composite flow as the module
             // path, finalized into a local instead of a module parameter.
             in_function_composite_decl = true;
-            pending_function_local_init = f_factory.get_last_value();
             if (dt->struct_union()->KW_STRUCT())
                 type_engine.start_composite_type_declaration(Type_engine::struct_type);
             else
@@ -968,14 +1024,12 @@ void sv_visitor::enterData_declaration(sv2017::Data_declarationContext *ctx) {
             // Anonymous enum local: same composite flow, finalized into a
             // local instead of a module parameter.
             in_function_composite_decl = true;
-            pending_function_local_init = f_factory.get_last_value();
             type_engine.start_composite_type_declaration(Type_engine::enum_type);
             top_level_struct_started = true;
             return;
         }
         if (!(dt && dt->struct_union())) {
             in_function_var_decl = true;
-            pending_function_local_init = f_factory.get_last_value();
             setup_data_type(ctx->data_type_or_implicit());
             type_engine.start_range();
             return;
@@ -1023,76 +1077,18 @@ void sv_visitor::exitData_declaration(sv2017::Data_declarationContext *ctx) {
     if (ctx->package_import_declaration() || ctx->net_type_declaration()) {
         return;
     }
-    if (in_function_var_decl) {
+    if (in_function_var_decl || in_function_composite_decl) {
+        const bool composite = in_function_composite_decl;
         in_function_var_decl = false;
-        auto var_decls = ctx->list_of_variable_decl_assignments();
-        auto decl = var_decls && !var_decls->variable_decl_assignment().empty() ? var_decls->variable_decl_assignment(0) : nullptr;
-        if (!decl || !decl->identifier()) {
-            spdlog::warn("Malformed variable declaration, skipping file");
-            had_error = true;
-            return;
-        }
-        auto var_name = decl->identifier()->getText();
-        auto t = type_engine.finalize_type();
-        if (!t) t = Type_engine::create_primitive_type("implicit");
-        auto param = std::make_shared<HDL_parameter>(var_name);
-        param->set_type(t);
-        f_factory.add_local_variable(param);
-        // Preserve `type x = <expr>;` initializers by desugaring to a bare
-        // declaration plus an assignment in body position: the existing
-        // solver machinery (deps, substitution, walk_body seeding) then
-        // applies unchanged. Only for a single `= expr` declarator outside
-        // loops (loop machinery owns for-init and loop-body decls, as
-        // before), and only if a fresh expression actually completed during
-        // this declaration (otherwise assignment_value is stale).
-        if (!loops_factory.in_loop() && var_decls->variable_decl_assignment().size() == 1 &&
-            decl->ASSIGN() != nullptr && decl->expression() != nullptr) {
-            auto init = f_factory.get_last_value();
-            if (init && init != pending_function_local_init) {
-                auto stmt = std::make_shared<hdl_assignment_statement>();
-                stmt->set_target(var_name);
-                stmt->set_value(init);
-                f_factory.add_statement(stmt);
-                if (conditionals_factory.is_active()) {
-                    auto last = f_factory.pop_last();
-                    if (last) conditionals_factory.add_statement(last);
-                }
-            }
-        }
-        pending_function_local_init.reset();
-        return;
-    }
-    if (in_function_composite_decl) {
         in_function_composite_decl = false;
-        auto var_decls = ctx->list_of_variable_decl_assignments();
-        auto decl = var_decls && !var_decls->variable_decl_assignment().empty() ? var_decls->variable_decl_assignment(0) : nullptr;
-        if (!decl || !decl->identifier()) {
+        if (declaration_names.empty()) {
             spdlog::warn("Malformed variable declaration, skipping file");
             had_error = true;
             return;
         }
-        auto var_name = decl->identifier()->getText();
-        auto t = type_engine.stop_composite_type_declaration("", true);
+        auto t = composite ? type_engine.stop_composite_type_declaration("", true) : type_engine.finalize_type();
         if (!t) t = Type_engine::create_primitive_type("implicit");
-        auto param = std::make_shared<HDL_parameter>(var_name);
-        param->set_type(t);
-        f_factory.add_local_variable(param);
-        // Same initializer desugar as the simple path above.
-        if (!loops_factory.in_loop() && var_decls->variable_decl_assignment().size() == 1 &&
-            decl->ASSIGN() != nullptr && decl->expression() != nullptr) {
-            auto init = f_factory.get_last_value();
-            if (init && init != pending_function_local_init) {
-                auto stmt = std::make_shared<hdl_assignment_statement>();
-                stmt->set_target(var_name);
-                stmt->set_value(init);
-                f_factory.add_statement(stmt);
-                if (conditionals_factory.is_active()) {
-                    auto last = f_factory.pop_last();
-                    if (last) conditionals_factory.add_statement(last);
-                }
-            }
-        }
-        pending_function_local_init.reset();
+        add_function_locals(t);
         return;
     }
     if (ctx->type_declaration()) {
@@ -1126,12 +1122,7 @@ void sv_visitor::exitData_declaration(sv2017::Data_declarationContext *ctx) {
     } else {
         if (capturing_module_signal) {
             capturing_module_signal = false;
-            std::vector<std::string> names;
-            if (auto *decls = ctx->list_of_variable_decl_assignments()) {
-                for (auto *decl : decls->variable_decl_assignment())
-                    if (decl && decl->identifier()) names.push_back(decl->identifier()->getText());
-            }
-            emit_module_signals(names, signal_storage_t::variable, net_type_t::none,
+            emit_module_signals(signal_storage_t::variable, net_type_t::none,
                                 ctx->getStart() ? ctx->getStart()->getLine() : 0, ctx);
             return;
         }
@@ -1242,28 +1233,15 @@ bool sv_visitor::module_logic_scope_open(antlr4::ParserRuleContext *ctx) {
            !f_factory.is_active() && in_method_body == 0 && !in_untracked_scope(ctx);
 }
 
-void sv_visitor::emit_module_signals(const std::vector<std::string> &names, signal_storage_t storage,
+void sv_visitor::emit_module_signals(signal_storage_t storage,
                                      net_type_t net, unsigned int line, antlr4::tree::ParseTree *at) {
     auto t = type_engine.finalize_type();
     if (!t) t = Type_engine::create_primitive_type("implicit");
-    // The type engine accumulates the unpacked dimensions of every declarator
-    // into one list. They only mean something for a lone declarator; with
-    // several, per-name shapes cannot be told apart, so keep packed only.
-    if (names.size() > 1 && t->is<HDL_simple_type>() && !t->as<HDL_simple_type>().get_unpacked_dimensions().empty()) {
-        const auto &full = t->as<HDL_simple_type>();
-        auto packed_only = std::make_shared<HDL_simple_type>();
-        packed_only->set_signed(full.get_signed());
-        packed_only->set_real(full.get_real());
-        packed_only->set_implicit(full.get_implicit());
-        packed_only->set_type_name(full.get_type_name());
-        packed_only->set_packed_dimensions(full.get_packed_dimensions());
-        t = packed_only;
-    }
-    for (const auto &name : names) {
+    for (const auto &[name, dimensions, initializer] : declaration_names) {
         auto decl = std::make_shared<hdl_signal_declaration>(name);
         decl->set_storage(storage);
         decl->set_net_type(net);
-        decl->set_type(t);
+        decl->set_type(Type_engine::with_name_dimensions(t, dimensions));
         decl->set_line_n(static_cast<int>(line));
         route_logic_statement(decl, at);
     }
@@ -1301,6 +1279,7 @@ void sv_visitor::enterNet_type_declaration(sv2017::Net_type_declarationContext *
 }
 
 void sv_visitor::enterNet_declaration(sv2017::Net_declarationContext *ctx) {
+    declaration_names.clear();
     capturing_module_signal = false;
     if (ctx->KW_INTERCONNECT() || !ctx->list_of_net_decl_assignments() || !module_logic_scope_open(ctx)) return;
     if (!ctx->net_type()) {
@@ -1331,11 +1310,8 @@ void sv_visitor::enterNet_declaration(sv2017::Net_declarationContext *ctx) {
 void sv_visitor::exitNet_declaration(sv2017::Net_declarationContext *ctx) {
     if (!capturing_module_signal) return;
     capturing_module_signal = false;
-    std::vector<std::string> names;
-    for (auto *decl : ctx->list_of_net_decl_assignments()->net_decl_assignment())
-        if (decl && decl->identifier()) names.push_back(decl->identifier()->getText());
     const bool typed_variable = ctx->net_type() == nullptr;
-    emit_module_signals(names, typed_variable ? signal_storage_t::variable : signal_storage_t::net,
+    emit_module_signals(typed_variable ? signal_storage_t::variable : signal_storage_t::net,
                         typed_variable ? net_type_t::none : net_type_from_keyword(ctx->net_type()->getText()),
                         ctx->getStart() ? ctx->getStart()->getLine() : 0, ctx);
 }
@@ -1699,9 +1675,9 @@ std::vector<std::shared_ptr<hdl_statement_base>> sv_visitor::get_entities() {
 }
 
 void sv_visitor::enterPrimaryTfCall(sv2017::PrimaryTfCallContext *ctx) {
-    const bool function_declaration =
-        in_function_var_decl || in_function_argument_decl || in_function_return_decl;
-    if (function_declaration && type_engine.is_ranging() && expression_in_decl_dimensions(ctx)) {
+    const bool collected_declaration =
+        in_function_var_decl || in_function_argument_decl || in_function_return_decl || capturing_port_type;
+    if (collected_declaration && type_engine.is_ranging() && expression_in_decl_dimensions(ctx)) {
         type_engine.start_function_call(ctx->any_system_tf_identifier()->getText());
         // A lone identifier argument parses as a data type
         if (ctx->data_type()) {
@@ -2543,6 +2519,39 @@ void sv_visitor::enterAnsi_port_declaration(sv2017::Ansi_port_declarationContext
         capture_enum_base(dt);
         ansi_port_enum_open = true;
     }
+    start_port_type(ctx);
+}
+
+void sv_visitor::start_port_type(sv2017::Ansi_port_declarationContext *ctx) {
+    // Interface and explicit `.port(expr)` forms carry no data type, a port without a direction is one of them
+    if (current_declaration_type != "module" || ctx->DOT() || !ctx->port_direction()) return;
+    auto *novdt = ctx->net_or_var_data_type();
+    auto *dtoi = novdt ? novdt->data_type_or_implicit() : nullptr;
+    if (!dtoi && ctx->variable_dimension().empty()) return;
+    auto *dt = dtoi ? dtoi->data_type() : nullptr;
+    // Anonymous struct and enum ports are not collected
+    if (dt && (dt->struct_union() || dt->KW_ENUM())) return;
+
+    std::shared_ptr<hdl_type> base = std::make_shared<HDL_simple_type>();
+    if (dt) {
+        base = resolve_data_type(dt);
+        // Bare typedef name (e.g. an imported package type): keep an external
+        // placeholder for the solver to resolve, like parameter types.
+        auto *path = dt->package_or_class_scoped_path();
+        if (!base && path && path->DOUBLE_COLON().empty())
+            base = std::make_shared<HDL_external_type>(qualified_identifier(path->getText()));
+        if (!base) return;
+    } else if (auto *implicit = dtoi ? dtoi->implicit_data_type() : nullptr; implicit && implicit->signing()) {
+        base->as<HDL_simple_type>().set_signed(implicit->signing()->getText() == "signed");
+    }
+    type_engine.set_base_type(base);
+    type_engine.start_range();
+    capturing_port_type = true;
+}
+
+void sv_visitor::exitPort_identifier(sv2017::Port_identifierContext *ctx) {
+    if (capturing_port_type && dynamic_cast<sv2017::Ansi_port_declarationContext *>(ctx->parent))
+        type_engine.begin_name_dimensions();
 }
 
 void sv_visitor::exitAnsi_port_declaration(sv2017::Ansi_port_declarationContext *ctx) {
@@ -2578,45 +2587,18 @@ void sv_visitor::exitAnsi_port_declaration(sv2017::Ansi_port_declarationContext 
         }
         // Capture the declared data type so type queries on ports and their
         // fields (e.g. $bits(csr_param_i.stride)) can resolve statically.
-        // Interface and explicit `.port(expr)` forms carry no data type.
-        if (port.direction != interface_port && !ctx->DOT()) {
-            if (auto *novdt = ctx->net_or_var_data_type()) {
-                if (auto *dtoi = novdt->data_type_or_implicit()) {
-                    if (auto *dt = dtoi->data_type()) {
-                        auto resolved = resolve_data_type(dt);
-                        if (!resolved) {
-                            // Bare typedef name (e.g. an imported package
-                            // type): keep an external placeholder for the
-                            // solver to resolve, like parameter types.
-                            if (auto *pscp = dt->package_or_class_scoped_path()) {
-                                if (pscp->DOUBLE_COLON().empty())
-                                    resolved = std::make_shared<HDL_external_type>(
-                                        qualified_identifier(pscp->getText()));
-                            }
-                        }
-                        if (resolved && resolved->is<HDL_simple_type>()) {
-                            auto simple = resolved->as<HDL_simple_type>();
-                            std::vector<dimension_t> packed_dims;
-                            for (auto *vd : ctx->variable_dimension()) {
-                                if (!vd || !vd->array_range_expression()) continue;
-                                auto re = vd->array_range_expression();
-                                dimension_t d;
-                                d.packed = true;
-                                auto exprs = re->expression();
-                                d.first_bound = sv_parsing_helpers::make_value(exprs[0]->getText());
-                                d.second_bound = exprs.size() > 1
-                                    ? sv_parsing_helpers::make_value(exprs[1]->getText())
-                                    : d.first_bound;
-                                packed_dims.push_back(d);
-                            }
-                            if (!packed_dims.empty()) simple.append_dimensions(packed_dims, {});
-                            resolved = std::make_shared<HDL_simple_type>(simple);
-                        }
-                        if (resolved) port.type = resolved;
-                    }
-                }
-            }
+        if (capturing_port_type) {
+            const auto dimensions = type_engine.take_name_dimensions();
+            auto type = type_engine.finalize_type();
+            if (port.direction != interface_port)
+                port.type = Type_engine::with_name_dimensions(type, dimensions);
+        } else if (auto *novdt = ctx->net_or_var_data_type(); novdt && port.direction != interface_port && !ctx->DOT()) {
+            // The members and dimensions of anonymous struct and enum ports are not collected
+            auto *dtoi = novdt->data_type_or_implicit();
+            if (auto *dt = dtoi ? dtoi->data_type() : nullptr; dt && (dt->struct_union() || dt->KW_ENUM()))
+                port.type = resolve_data_type(dt);
         }
+        capturing_port_type = false;
         modules_factory.add_port(port_name, port);
     }
 }
@@ -3171,7 +3153,10 @@ void sv_visitor::exitGenvar_expression(sv2017::Genvar_expressionContext *ctx) {
     params_factory.stop_param_assignment();
 }
 
-void sv_visitor::enterConstant_expression(sv2017::Constant_expressionContext *) {
+void sv_visitor::enterConstant_expression(sv2017::Constant_expressionContext *ctx) {
+    // The default value of a port is not part of its type
+    if (capturing_port_type && dynamic_cast<sv2017::Ansi_port_declarationContext *>(ctx->parent))
+        type_engine.stop_range();
     if (conditionals_factory.is_active()) {
         params_factory.start_param_assignment();
         params_factory.new_parameter("if_cond");

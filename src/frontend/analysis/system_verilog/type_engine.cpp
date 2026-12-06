@@ -208,6 +208,28 @@ void Type_engine::start_unpacked_dimension_declaration() {
     r_factory.advance_stage();
 }
 
+void Type_engine::begin_name_dimensions() {
+    name_ranging = !r_factory.active();
+    if (name_ranging) r_factory.start();
+    r_factory.begin_name_dimensions();
+}
+
+std::vector<dimension_t> Type_engine::take_name_dimensions() {
+    auto dimensions = r_factory.take_name_dimensions();
+    if (name_ranging) {
+        r_factory.stop();
+        r_factory.clear();
+        name_ranging = false;
+    }
+    return dimensions;
+}
+
+std::shared_ptr<hdl_type> Type_engine::with_name_dimensions(
+    const std::shared_ptr<hdl_type> &type, const std::vector<dimension_t> &dimensions) {
+    if (!type || dimensions.empty()) return type;
+    return combine_dimensions(type, {}, dimensions);
+}
+
 void Type_engine::start_range() {
     r_factory.start();
 }

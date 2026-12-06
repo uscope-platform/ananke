@@ -52,6 +52,13 @@ public:
     void close_packed_dimensions();
     void start_unpacked_dimension_declaration();
 
+    // The dimensions written after a declared name are collected apart from the ones of the declared type,
+    // which all the names of a declaration share
+    void begin_name_dimensions();
+    [[nodiscard]] std::vector<dimension_t> take_name_dimensions();
+    static std::shared_ptr<hdl_type> with_name_dimensions(
+        const std::shared_ptr<hdl_type> &type, const std::vector<dimension_t> &dimensions);
+
     void start_range();
     void stop_range();
     void open_range();
@@ -118,6 +125,8 @@ private:
 
     expressions_factory expr_factory;
     ranges_factory r_factory;
+    // Set when ranging was only opened for the current name
+    bool name_ranging = false;
     std::vector<std::unique_ptr<function_calls_factory>> call_stack;
     std::map<std::string, std::shared_ptr<hdl_type>> type_registry;
     std::set<std::string> type_param_names;

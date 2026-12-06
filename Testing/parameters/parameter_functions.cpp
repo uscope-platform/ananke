@@ -5026,3 +5026,86 @@ TEST(parameter_extraction, constant_function_system_call_ranges) {
         {qualified_identifier("S_EXPRESSION"), 8}
     });
 }
+
+TEST(parameter_extraction, constant_function_arguments_declared_in_body_with_dimensions) {
+    // Each name keeps its own dimensions. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int body_args;
+                input int x [2];
+                input int y [0:1], z;
+                body_args = x[0]*10 + x[1] + y[0] + y[1] + z;
+            endfunction
+
+            localparam int X [2] = '{1, 2};
+            localparam int Y [0:1] = '{3, 4};
+            localparam int BODY_ARGS = body_args(X, Y, 5);
+        endmodule
+    )";
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    ASSERT_TRUE(defaults.contains(qualified_identifier("BODY_ARGS")));
+    EXPECT_EQ(resolved_parameter(24), defaults.at(qualified_identifier("BODY_ARGS")));
+}
+
+TEST(parameter_extraction, constant_function_several_variables_per_declaration) {
+    // Every name of a declaration is a variable of its own, with its own dimensions and initializer.
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            function automatic int several_locals();
+                int a [2], b [0:2], c;
+                a[0] = 1; a[1] = 2; b[0] = 3; b[2] = 4; c = 5;
+                several_locals = a[0]*10000 + a[1]*1000 + b[0]*100 + b[2]*10 + c;
+            endfunction
+
+            function automatic int several_initializers();
+                int a = 3, b = a + 1, c;
+                logic [3:0] d = 4'h9, e = 4'h1;
+                c = d + e;
+                several_initializers = a*1000 + b*100 + c;
+            endfunction
+
+            function automatic int several_structs();
+                struct packed { logic [3:0] hi; logic [3:0] lo; } p, q;
+                p = 8'h12; q = 8'h34;
+                several_structs = p*1000 + q;
+            endfunction
+
+            function automatic int several_enums();
+                enum logic [1:0] {A, B, C} s, t;
+                s = B; t = C;
+                several_enums = s*10 + t;
+            endfunction
+
+            localparam int LOCALS = several_locals();
+            localparam int INITIALIZERS = several_initializers();
+            localparam int STRUCTS = several_structs();
+            localparam int ENUMS = several_enums();
+        endmodule
+    )";
+
+    sv_analyzer analyzer;
+
+    auto resource = std::static_pointer_cast<hdl_resource_statement>(analyzer.analyze("", test_pattern).value().get_content()[0]);
+
+    parameter_solver::propagate_functions(resource, nullptr);
+    auto defaults = parameter_solver::process_parameters(resource->get_parameter_statements(), {});
+
+    std::map<qualified_identifier, resolved_parameter> check_defaults  = {
+        {qualified_identifier("LOCALS"), 12345},
+        {qualified_identifier("INITIALIZERS"), 3410},
+        {qualified_identifier("STRUCTS"), 18052},
+        {qualified_identifier("ENUMS"), 12}
+    };
+    for(const auto& [name, value]:check_defaults){
+        ASSERT_TRUE(defaults.contains(name)) << name.get_name();
+        EXPECT_EQ(value, defaults.at(name)) << name.get_name();
+    }
+}

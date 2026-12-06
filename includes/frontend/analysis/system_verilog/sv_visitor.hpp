@@ -288,6 +288,11 @@ public:
     void exitTf_port_list(sv2017::Tf_port_listContext *ctx) override;
 
     void enterData_declaration(sv2017::Data_declarationContext *ctx) override;
+    void enterVariable_decl_assignment(sv2017::Variable_decl_assignmentContext *ctx) override;
+    void exitVariable_decl_assignment(sv2017::Variable_decl_assignmentContext *ctx) override;
+    void enterNet_decl_assignment(sv2017::Net_decl_assignmentContext *ctx) override;
+    void exitNet_decl_assignment(sv2017::Net_decl_assignmentContext *ctx) override;
+    void exitPort_identifier(sv2017::Port_identifierContext *ctx) override;
     void enterNet_type_declaration(sv2017::Net_type_declarationContext *ctx) override;
     void enterNet_declaration(sv2017::Net_declarationContext *ctx) override;
     void exitNet_declaration(sv2017::Net_declarationContext *ctx) override;
@@ -351,9 +356,21 @@ private:
     // The return type precedes the function name, which starts the factory.
     std::shared_ptr<hdl_type> pending_return_type;
     bool in_function_composite_decl = false;
-    // Assignment value seen when a function-local declaration started; used to
-    // tell a real initializer apart from a stale value at declaration end.
+    // Assignment value seen when a declared name started; used to
+    // tell a real initializer apart from a stale value at its end.
     std::shared_ptr<Expression_base> pending_function_local_init;
+    // One name of the open data or net declaration, with what is written after it
+    struct declared_name_t {
+        std::string name;
+        std::vector<dimension_t> dimensions;
+        std::shared_ptr<Expression_base> initializer;
+    };
+    std::vector<declared_name_t> declaration_names;
+    bool capturing_names() const {
+        return capturing_module_signal || in_function_var_decl || in_function_composite_decl;
+    }
+    // Adds the variables of a function-local declaration, all of the given type
+    void add_function_locals(const std::shared_ptr<hdl_type> &type);
     // Types of the arguments declared by the current tf_port_declaration
     std::optional<std::shared_ptr<hdl_type>> pending_argument_type;
     // Depth of open task/constructor bodies (see above); function bodies are
@@ -369,7 +386,7 @@ private:
     // statement collector (the same machinery function bodies use) and are
     // converted into logic statements on exit.
     bool module_logic_scope_open(antlr4::ParserRuleContext *ctx);
-    void emit_module_signals(const std::vector<std::string> &names, signal_storage_t storage,
+    void emit_module_signals(signal_storage_t storage,
                              net_type_t net, unsigned int line, antlr4::tree::ParseTree *at);
     // Files a logic statement where its construct sits: in the enclosing generate if / for (which already
     // collect instances the same way), or in the module. Generate state is left alone.
@@ -457,6 +474,9 @@ private:
     // declarations, which parse as ansi_port_declaration rather than
     // data_declaration).
     bool ansi_port_enum_open = false;
+    // Set while the type of an ANSI port is being collected by the type engine
+    bool capturing_port_type = false;
+    void start_port_type(sv2017::Ansi_port_declarationContext *ctx);
     int do_capture_depth = 0;
 
     std::shared_ptr<HDL_parameter> pending_composite_type_param;
