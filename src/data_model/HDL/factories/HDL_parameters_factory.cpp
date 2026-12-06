@@ -500,9 +500,10 @@ void HDL_parameters_factory::stop_function_call() {
         expr_factory.pop_level();
         if (top_as<function_calls_factory>()) {
             consumer_stack.top()->consume(call);
-        } else if (top_as<ternary_factory>()) {
+        } else if (top_as<ternary_factory>() && !expr_factory.active()) {
             consumer_stack.top()->consume(call);
         } else if(expr_factory.active()) {
+            // an operand of an expression still being built, e.g. `$f(x) > 0` as the condition of a ternary
             expr_factory.consume(call);
         } else if (top_as<concatenation_factory>()) {
             consumer_stack.top()->consume(call);

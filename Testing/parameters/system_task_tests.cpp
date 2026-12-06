@@ -1332,3 +1332,22 @@ TEST(system_task, clog2_as_left_operand) {
         EXPECT_EQ(value, defaults.at(name));
     }
 }
+
+// a comparison on a system function call used as a ternary condition used to evaluate the ternary to 0
+TEST(system_task, function_call_comparison_as_ternary_condition) {
+    auto test_pattern = R"(
+        module test_mod ();
+            localparam COUNT_GREATER = ($countones(8'h5) > 0) ? 5 : 1;
+            localparam COUNT_EQUAL = $countones(8'h5) == 2 ? 5 : 1;
+            localparam CLOG_GREATER = $clog2(8) > 0 ? 5 : 1;
+            localparam BITS_GREATER = ($bits(8'h5) > 0) ? 5 : 1;
+        endmodule
+    )";
+    sv_analyzer analyzer;
+    auto resource = analyzer.analyze("", test_pattern).value().get_content()[0]->as<hdl_resource_statement>();
+    auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
+    EXPECT_EQ(defaults.at(qualified_identifier("COUNT_GREATER")).get_integer(), 5);
+    EXPECT_EQ(defaults.at(qualified_identifier("COUNT_EQUAL")).get_integer(), 5);
+    EXPECT_EQ(defaults.at(qualified_identifier("CLOG_GREATER")).get_integer(), 5);
+    EXPECT_EQ(defaults.at(qualified_identifier("BITS_GREATER")).get_integer(), 5);
+}
