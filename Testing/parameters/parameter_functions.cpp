@@ -4778,6 +4778,26 @@ TEST(parameter_extraction, comparison_with_negative_values) {
     });
 }
 
+TEST(parameter_extraction, prefix_operator_after_another_operator) {
+    // A prefix operator belongs to the operand after it, not to the operator before it.
+    // Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam int A = 3 - -2;
+            localparam int B = 4 * -2 + 1;
+            localparam int C = (5 == -(-5)) + 10 * (6 != -6);
+            localparam int E = 1 + !0 + !5;
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("A"), 5},
+        {qualified_identifier("B"), -7},
+        {qualified_identifier("C"), 11},
+        {qualified_identifier("E"), 2}
+    });
+}
+
 TEST(parameter_extraction, parameter_real_array) {
     // Expected values are the ones Verilator gives.
     auto test_pattern = R"(
@@ -4934,7 +4954,7 @@ TEST(parameter_extraction, constant_function_real_array) {
     });
 }
 
-]\TEST(parameter_extraction, real_arrays_with_mixed_literals_and_two_dimensions) {
+TEST(parameter_extraction, real_arrays_with_mixed_literals_and_two_dimensions) {
     // A list with a real in it is a list of reals, and a real array can have several dimensions.
     // Expected values are the ones Verilator gives.
     auto test_pattern = R"(

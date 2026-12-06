@@ -2148,6 +2148,14 @@ bool sv_visitor::is_package_typedef(const std::string &prefix, const std::string
     return false;
 }
 
+namespace {
+    // An expression with an operator is a level of its own, a prefix operator included: in `a == -1` the
+    // `-` belongs to the `1`, not to the comparison
+    bool expression_nests(sv2017::ExpressionContext *ctx) {
+        return ctx->primary() == nullptr || ctx->unary_operator() != nullptr;
+    }
+}
+
 void sv_visitor::enterExpression(sv2017::ExpressionContext *ctx) {
     // Initializers of module-scope signals are not tracked yet; only the
     // [...] dimension bounds feed the type engine.
@@ -2173,19 +2181,19 @@ void sv_visitor::enterExpression(sv2017::ExpressionContext *ctx) {
             if (primary->assignment_pattern_expression()) return;
         }
         if (is_top_call_argument(ctx)) params_factory.start_call_argument();
-        params_factory.start_expression_new(ctx->primary() == nullptr);
+        params_factory.start_expression_new(expression_nests(ctx));
         if(ctx->QUESTIONMARK()){
             params_factory.start_ternary_operator();
         }
     } else if (f_factory.is_active() && !in_streaming_slice) {
             if (is_top_call_argument(ctx)) f_factory.start_call_argument();
-            f_factory.start_expression(ctx->primary() == nullptr);
+            f_factory.start_expression(expression_nests(ctx));
             if(ctx->QUESTIONMARK()){
                 f_factory.start_ternary();
             }
     }
     if (deps_factory.is_valid_dependency()) {
-        deps_factory.start_expression(ctx->primary() == nullptr);
+        deps_factory.start_expression(expression_nests(ctx));
     }
 }
 
@@ -2202,13 +2210,13 @@ void sv_visitor::exitExpression(sv2017::ExpressionContext *ctx) {
         if(ctx->QUESTIONMARK()){
             params_factory.stop_ternary();
         }
-        params_factory.stop_expression_new(ctx->primary() == nullptr);
+        params_factory.stop_expression_new(expression_nests(ctx));
         if (is_top_call_argument(ctx)) params_factory.stop_call_argument();
     }else if (f_factory.is_active() && !in_streaming_slice) {
         if(ctx->QUESTIONMARK()){
             f_factory.stop_ternary();
         }
-        f_factory.stop_expression(ctx->primary() == nullptr);
+        f_factory.stop_expression(expression_nests(ctx));
         if (is_top_call_argument(ctx)) f_factory.stop_call_argument();
         // Nested sub-expressions exit here too, while assignment_value still
         // holds the previous statement's value: only take the condition once
@@ -2226,7 +2234,7 @@ void sv_visitor::exitExpression(sv2017::ExpressionContext *ctx) {
         }
     }
     if (deps_factory.is_valid_dependency()) {
-        deps_factory.stop_expression(ctx->primary() == nullptr);
+        deps_factory.stop_expression(expression_nests(ctx));
     }
 }
 
