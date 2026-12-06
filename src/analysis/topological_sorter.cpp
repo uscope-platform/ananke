@@ -31,15 +31,13 @@ void topological_sorter::analyze(const std::vector<std::shared_ptr<HDL_parameter
         if (!parameter) continue;
         const auto &name = parameter->get_name();
         auto deps_list = parameter->get_dependencies();
+        // `T X = ...` uses the type T: it has to wait for the type parameter of that name. Typedefs and other
+        // type names are not nodes of this graph and are dropped by the by_name check below.
+        deps_list.data.insert(deps_list.types.begin(), deps_list.types.end());
         if (!topo_map.contains(qualified_identifier(name))) topo_map[qualified_identifier(name)] = {};
-        if (parameter->is_type_param()) {
-            // Dtype parameters solve unconditionally (ctx=0, their value
-            // expression is never evaluated): a same-name override (.T(T))
-            // is a type-position reference, not a value dependency on
-            // itself. Recording it self-loops the sort into a false
-            // "circular dependency". Dependents' edges onto dtypes are kept.
-            continue;
-        }
+        // a type parameter waits for the values its default uses (`type T = logic [W-1:0]`), and so does
+        // everything declared with T: the dimensions are evaluated where T is used
+        const bool is_type_param = parameter->is_type_param();
         for (auto &dep:deps_list.data) {
 
             // Own-scope defaults must wait for the own definition even when
@@ -60,6 +58,9 @@ void topological_sorter::analyze(const std::vector<std::shared_ptr<HDL_parameter
                     }
                 }
                 if (!by_name.contains(effective_dep.get_name())) continue;
+                // a same-name override (.T(T)) is a type-position reference to the parent's T, never a
+                // dependency on itself: recording it would self-loop the sort into a false circular dependency
+                if (is_type_param && effective_dep.get_name() == name && effective_dep.get_instance().empty()) continue;
                 // A parent-scoped override of X referencing a bare X (.X(X))
                 // names the parent's X, never itself. When the parent value
                 // is not in the context it must not self-loop the sort into a
