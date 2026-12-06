@@ -133,8 +133,12 @@ std::expected<resolved_parameter, solver_errors> Identifier_token::evaluate(
 
         std::optional<resolved_parameter> current;
         std::optional<resolved_parameter> declared;
-        if (variable_type && !indices.empty()) {
-            if (auto type = variable_type->evaluate_type(context)) declared = read_declared(resolved, *type, indices);
+        // The declared type tells what the selects pick: the one of a variable of a function, else the one of the
+        // parameter the name was matched with
+        std::shared_ptr<hdl_type> declared_type = variable_type;
+        if (!declared_type && !type_placeholder) declared_type = expression_type;
+        if (declared_type && !indices.empty()) {
+            if (auto type = declared_type->evaluate_type(context)) declared = read_declared(resolved, *type, indices);
         }
         if (declared) {
             current = *declared;

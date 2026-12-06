@@ -38,6 +38,8 @@ struct resolved_type {
     std::vector<struct_member_resolved_type> struct_sizes;
     bool packed_struct = false;
     bool is_real = false;
+    // Declared with no type at all: the width of a value comes from its expression, not from the declaration
+    bool untyped = false;
 };
 
 inline uint64_t packed_width(const std::vector<uint64_t> &sizes) {

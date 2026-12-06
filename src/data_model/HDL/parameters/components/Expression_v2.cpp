@@ -340,6 +340,9 @@ std::expected<resolved_parameter, solver_errors> Expression_v2::evaluate(
                 break;
             default:
                 width = std::max(w_a, w_b);
+                // The operands are extended to the width of what the result goes into, so a carry is kept
+                if (expected_type && !expected_type->untyped && !expected_type->packed_sizes.empty() && expected_type->unpacked_sizes.empty())
+                    width = std::max(width, packed_width(*expected_type));
                 break;
         }
         auto v = ret_val.get_integer();
@@ -595,7 +598,8 @@ std::variant<hdl_integer, double> Expression_v2::evaluate_unary_expression(resol
     auto int_op = operand.get_integer();
 
     if (operation == bitwise_neg) {
-        auto width = int_op.get_size();
+        // An unsized value is 32 bits wide, not as wide as its digits
+        auto width = int_op.has_explicit_size() ? int_op.get_size() : 32;
         wide_integer negated = -int_op.to_wide() - 1;
         hdl_integer res;
         res.set_value(negated);

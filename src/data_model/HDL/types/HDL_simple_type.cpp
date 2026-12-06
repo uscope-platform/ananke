@@ -70,6 +70,7 @@ std::optional<resolved_type> HDL_simple_type::evaluate_type(const std::map<quali
     const auto &eval_ctx = overlaid ? *overlaid : context;
     resolved_type result;
     result.is_real = is_real;
+    result.untyped = is_implicit;
     auto span_size = [](const hdl_integer &f_b, const hdl_integer &s_b) -> hdl_integer {
         // Width of a range = |first - second| + 1, computed without relying on
         // std::abs(hdl_integer), which is not found by qualified lookup.
