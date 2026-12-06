@@ -250,16 +250,16 @@ void Type_engine::advance_range() {
     r_factory.advance_range();
 }
 
-void Type_engine::start_expression() {
-    expr_factory.start_expression(false);
+void Type_engine::start_expression(bool nested) {
+    expr_factory.start_expression(nested);
 }
 
 void Type_engine::add_component(const std::shared_ptr<Expression_base> &c) {
     expr_factory.add_component(c);
 }
 
-void Type_engine::stop_expression() {
-    expr_factory.stop_expression(false);
+void Type_engine::stop_expression(bool nested) {
+    expr_factory.stop_expression(nested);
     if (expr_factory.get_level() == 0) {
         auto expr = expr_factory.get_expression_v2();
         if (expr.has_value()) {

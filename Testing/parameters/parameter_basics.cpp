@@ -2373,7 +2373,7 @@ TEST(parameter_processing, typedef_in_package_parameter) {
 
     auto test_pattern = R"(
         package test_pkg;
-            typedef logic [31:0] test_type [15:0];
+            typedef logic [31:0] test_type [1:0];
         endpackage
 
         module test_mod #()();

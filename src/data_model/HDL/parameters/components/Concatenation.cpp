@@ -115,6 +115,10 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
                     if (s.unpacked_ascending.size() == s.unpacked_sizes.size()) {
                         content_sizes.unpacked_ascending.insert(content_sizes.unpacked_ascending.end(), s.unpacked_ascending.begin() + 1, s.unpacked_ascending.end());
                     }
+                    if (s.unpacked_left.size() == s.unpacked_sizes.size() && s.unpacked_right.size() == s.unpacked_sizes.size()) {
+                        content_sizes.unpacked_left.assign(s.unpacked_left.begin() + 1, s.unpacked_left.end());
+                        content_sizes.unpacked_right.assign(s.unpacked_right.begin() + 1, s.unpacked_right.end());
+                    }
                 }
                 content_sizes.packed_sizes = s.packed_sizes;
                 content_sizes.packed_ascending = s.packed_ascending;
@@ -177,6 +181,12 @@ concat_expected_sizing derive_concat_sizing(const resolved_type &s, size_t n_com
         }
     }
     return d;
+}
+
+// A list of values takes the bounds its container declares, the first one going to the left bound
+void apply_container_bounds(std::expected<resolved_parameter, solver_errors> &value, const std::optional<resolved_type> &container) {
+    if (!value.has_value() || !container) return;
+    value = value->with_bounds(unpacked_bounds(*container));
 }
 }
 
@@ -375,8 +385,7 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
                 int64_t piece = 1;
                 for (auto &ps : cur.fields_sizes[src].packed_sizes) piece *= ps;
                 if (piece <= 0) return std::unexpected{wrong_type};
-                const auto array = raw_value.get_int_array();
-                const auto &flat = array.elements();
+                const auto flat = raw_value.get_int_array().by_index();
                 if (flat.empty()) return std::unexpected{missing_value};
                 for (auto it = flat.rbegin(); it != flat.rend(); ++it) {
                     values.push_back(*it);
@@ -402,15 +411,13 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
     } else {
         if (components.empty())return std::unexpected{missing_value};
 
-        bool reverse_order = cur.unpacked_ascending.empty() || !cur.unpacked_ascending.front();
-
         auto v = components[0]->evaluate(context, cur.child_sizing[0]);
         if (!v.has_value()) return std::unexpected{missing_value};
         // A list with a real in it is a list of reals, the integers in it converted
         auto real_list = [&]() -> std::expected<resolved_parameter, solver_errors> {
             std::vector<double> reals;
             for (int64_t i = 0;i<concat_size; i++) {
-                int64_t idx = reverse_order ? concat_size - i - 1 : i;
+                int64_t idx = i;
                 auto value_opt = components[idx]->evaluate(context, cur.child_sizing[idx]);
                 if (!value_opt.has_value()) return std::unexpected{missing_value};
                 if (value_opt.value().is_real()) reals.push_back(value_opt.value().get_real());
@@ -429,7 +436,7 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
         } else if (v.value().is_string()) {
             std::vector<std::string> strings;
             for (int64_t i = 0;i<concat_size; i++) {
-                int64_t idx = reverse_order ? concat_size - i - 1 : i;
+                int64_t idx = i;
                 auto value_opt = components[idx]->evaluate(context, cur.child_sizing[idx]);
                 if (!value_opt.has_value()) return std::unexpected{missing_value};
                 if (!value_opt.value().is_string()) {
@@ -442,7 +449,7 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
         } else {
             array_value<hdl_integer> result_array;
             for (int64_t i = 0;i<concat_size; i++) {
-                int64_t idx = reverse_order ? concat_size - i - 1 : i;
+                int64_t idx = i;
                 auto value_opt = components[idx]->evaluate(context, cur.child_sizing[idx]);
                 if (!value_opt.has_value()) return std::unexpected{missing_value};
                 std::optional<array_value<hdl_integer>> appended;
@@ -477,19 +484,26 @@ std::expected<resolved_parameter, solver_errors> Concatenation::evaluate(const s
         if(result.value().is_int_array()) {
             const auto values = result.value().get_int_array();
             if (values.empty()) return std::unexpected{missing_arguments};
-            return resolved_parameter(array_value<hdl_integer>::zero_based(dims, values.elements().front()));
+            result = resolved_parameter(array_value<hdl_integer>::zero_based(dims, values.elements().front()));
+            apply_container_bounds(result, expected_type);
+            return result;
         }
         if(result.value().is_real_array()) {
             const auto values = result.value().get_real_array();
             if (values.empty()) return std::unexpected{missing_arguments};
-            return resolved_parameter(array_value<double>::zero_based(dims, values.elements().front()));
+            result = resolved_parameter(array_value<double>::zero_based(dims, values.elements().front()));
+            apply_container_bounds(result, expected_type);
+            return result;
         }
         if(result.value().is_string_array()) {
             const auto values = result.value().get_string_array();
             if (values.empty()) return std::unexpected{missing_arguments};
-            return resolved_parameter(array_value<std::string>::zero_based(dims, values.elements().front()));
+            result = resolved_parameter(array_value<std::string>::zero_based(dims, values.elements().front()));
+            apply_container_bounds(result, expected_type);
+            return result;
         }
     }
+    if (!cur.packing) apply_container_bounds(result, expected_type);
     return result;
 }
 

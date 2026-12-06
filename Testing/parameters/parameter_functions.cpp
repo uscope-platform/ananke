@@ -657,7 +657,7 @@ TEST(parameter_extraction, struct_returning_function) {
                 compute_addr.size = 32'h400;
             endfunction
 
-            parameter logic [31:0] TEST_PARAM [1:0] = compute_addr();
+            parameter addr_range_t TEST_PARAM = compute_addr();
         endmodule
     )";
 
@@ -4795,6 +4795,65 @@ TEST(parameter_extraction, prefix_operator_after_another_operator) {
         {qualified_identifier("B"), -7},
         {qualified_identifier("C"), 11},
         {qualified_identifier("E"), 2}
+    });
+}
+
+TEST(parameter_extraction, array_size_with_product_in_dimension) {
+    // A product inside a dimension is part of the size. Expected values are the ones Verilator gives.
+    auto test_pattern = R"(
+        module test_mod;
+            localparam N = 4;
+            localparam int X [N*3+5:0] = '{default: 0};
+            localparam int Y [N+2*3:0] = '{default: 0};
+            localparam int SIZE_X = $size(X);
+            localparam int SIZE_Y = $size(Y);
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("SIZE_X"), 18},
+        {qualified_identifier("SIZE_Y"), 11}
+    });
+}
+
+TEST(parameter_extraction, array_literals_follow_the_declared_bounds) {
+    // A literal fills an array from its left bound, and copying an array goes position by position, left to
+    // right, whatever the bounds are. Expected values are the ones Verilator gives when the arrays are
+    // assigned in a procedural block (it does not copy parameter arrays that way).
+    auto test_pattern = R"(
+        module test_mod;
+            localparam int A [3:0] = '{1, 2, 3, 4};
+            localparam int B [0:3] = '{1, 2, 3, 4};
+            localparam int C [0:3] = A;
+            localparam int D [1:0][2:0] = '{'{1, 2, 3}, '{4, 5, 6}};
+            localparam int E [0:1][0:2] = D;
+
+            localparam int A3 = A[3];
+            localparam int A0 = A[0];
+            localparam int B0 = B[0];
+            localparam int B3 = B[3];
+            localparam int C0 = C[0];
+            localparam int C3 = C[3];
+            localparam int D12 = D[1][2];
+            localparam int D00 = D[0][0];
+            localparam int E00 = E[0][0];
+            localparam int E01 = E[0][1];
+            localparam int E12 = E[1][2];
+        endmodule
+    )";
+
+    check_constant_function_values(test_pattern, {
+        {qualified_identifier("A3"), 1},
+        {qualified_identifier("A0"), 4},
+        {qualified_identifier("B0"), 1},
+        {qualified_identifier("B3"), 4},
+        {qualified_identifier("C0"), 1},
+        {qualified_identifier("C3"), 4},
+        {qualified_identifier("D12"), 1},
+        {qualified_identifier("D00"), 6},
+        {qualified_identifier("E00"), 1},
+        {qualified_identifier("E01"), 2},
+        {qualified_identifier("E12"), 6}
     });
 }
 

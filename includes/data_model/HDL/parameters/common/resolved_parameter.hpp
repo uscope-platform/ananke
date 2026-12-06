@@ -27,6 +27,17 @@
 #include <cereal/types/variant.hpp>
 
 #include "solver_errors.hpp"
+#include "data_model/HDL/types/resolved_type.hpp"
+
+// The declared bounds of the unpacked dimensions of a type, empty when the type does not record them
+inline std::vector<array_range> unpacked_bounds(const resolved_type &type) {
+    std::vector<array_range> bounds;
+    if (type.unpacked_sizes.empty() || type.unpacked_left.size() != type.unpacked_sizes.size() ||
+        type.unpacked_right.size() != type.unpacked_sizes.size())
+        return bounds;
+    for (size_t i = 0; i < type.unpacked_sizes.size(); ++i) bounds.push_back({type.unpacked_left[i], type.unpacked_right[i]});
+    return bounds;
+}
 
 class resolved_parameter {
 public:
@@ -76,6 +87,10 @@ public:
     [[nodiscard]] bool is_string_array() const {return std::holds_alternative<array_value<std::string>>(content);}
     [[nodiscard]] bool is_real() const {return std::holds_alternative<double>(content);}
     [[nodiscard]] bool is_real_array() const {return std::holds_alternative<array_value<double>>(content);}
+
+    // An array under the bounds of the container it is copied to, the first element going to the left bound.
+    // Anything else, or an array of another shape, is returned as it is.
+    [[nodiscard]] resolved_parameter with_bounds(const std::vector<array_range> &bounds) const;
 
     void set_undefined() {
         content = 0;

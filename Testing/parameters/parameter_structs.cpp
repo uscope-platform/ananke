@@ -313,7 +313,7 @@ TEST(parameter_extraction, struct_unpacked_parameter) {
     EXPECT_EQ(p->get_expression()->as<Concatenation>(), c);
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    auto expected_values = array_value<hdl_integer>::from_list({17, 42});
+    auto expected_values = array_value<hdl_integer>::from_list({42, 17});
 
     std::map<qualified_identifier, resolved_parameter> check_defaults  = {
         {qualified_identifier("struct_param"), expected_values},
@@ -480,7 +480,7 @@ TEST(parameter_extraction, anonymous_unpacked_struct_parameter) {
     ASSERT_TRUE(st.member[1].type != nullptr);
 
     auto defaults = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
-    auto expected_values = array_value<hdl_integer>::from_list({17, 42});
+    auto expected_values = array_value<hdl_integer>::from_list({42, 17});
     qualified_identifier sid = qualified_identifier("anon_struct");
     EXPECT_EQ(defaults[sid], expected_values);
 }

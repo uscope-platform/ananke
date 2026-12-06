@@ -43,15 +43,6 @@ public:
 
     std::optional<resolved_type> resolve_expression_type(
         const std::map<qualified_identifier, resolved_parameter> &context, const std::optional<resolved_type> &expected_type = std::nullopt) const override;
-    void apply_return_order_reversal(
-        std::vector<hdl_integer> &values,
-        std::vector<int64_t> &value_sizes,
-        const std::map<qualified_identifier, resolved_parameter> &context,
-        bool packing,
-        bool has_return_unpacked_ascending,
-        bool return_unpacked_ascending,
-        bool container_unpacked_ascending
-    );
 
     std::string print() const override;
 

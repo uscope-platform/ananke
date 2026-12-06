@@ -94,7 +94,7 @@ std::vector<analysis_context> control_bus_analysis::process_interconnect(const a
         spdlog::warn("The SLAVE_ADDR parameter for interconnect {} is not an integer array, skipping the subtree", ic->get_name());
         return ret_val;
     }
-    auto addresses = addr_value.value().get_int_array().first_row();
+    auto addresses = addr_value.value().get_int_array().by_index();
     auto masters_ifs = ic->get_ports()[specs_manager.get_interconnect_source_port(ic->get_type())];
 
     auto masters = expand_bus_array(masters_ifs, addresses);

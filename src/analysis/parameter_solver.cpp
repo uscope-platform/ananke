@@ -1556,7 +1556,7 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::extract_str
         auto &st = type->as<HDL_struct_type>();
         auto type_info = st.evaluate_type(ctx);
         if (!type_info) return fields;
-        auto elems = res.get_int_array().first_row();
+        auto elems = res.get_int_array().by_index();
         if (elems.empty()) return fields;
         auto make_hdl = [](const wide_integer &v) {
             hdl_integer h;
@@ -1693,7 +1693,8 @@ std::map<qualified_identifier, resolved_parameter> parameter_solver::extract_str
             auto &st = type->as<HDL_struct_type>();
             auto arr = res.get_int_array();
             for (size_t i = 0; i < st.member.size(); i++) {
-                int arr_idx = st.member.size() - 1 - i;
+                // An unpacked struct is an array with its members in the order they are declared
+                const int arr_idx = static_cast<int>(i);
                 std::optional<resolved_parameter> field_val;
                 if (arr.rank() > 1) {
                     if (auto row = arr.slice(arr_idx)) field_val = resolved_parameter(*row);

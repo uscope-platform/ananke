@@ -39,3 +39,15 @@ array_value<double> resolved_parameter::get_real_array() const {
 double resolved_parameter::get_real() const {
     return std::get<double>(content);
 }
+
+resolved_parameter resolved_parameter::with_bounds(const std::vector<array_range> &bounds) const {
+    if (bounds.empty()) return *this;
+    if (is_int_array()) {
+        if (auto bounded = get_int_array().with_bounds(bounds)) return resolved_parameter(*bounded);
+    } else if (is_real_array()) {
+        if (auto bounded = get_real_array().with_bounds(bounds)) return resolved_parameter(*bounded);
+    } else if (is_string_array()) {
+        if (auto bounded = get_string_array().with_bounds(bounds)) return resolved_parameter(*bounded);
+    }
+    return *this;
+}

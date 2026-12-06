@@ -59,12 +59,12 @@ TEST(Initialization_list, get_values_2d_unpacked) {
     HDL_simple_type param_type;
 
     param_type.add_dimension({
-        std::make_shared<Numeric_token>("2"),
+        std::make_shared<Numeric_token>("1"),
         std::make_shared<Numeric_token>("0"),
         false
     });
     param_type.add_dimension({
-        std::make_shared<Numeric_token>("1"),
+        std::make_shared<Numeric_token>("2"),
         std::make_shared<Numeric_token>("0"),
         false
     });
@@ -100,17 +100,17 @@ TEST(Initialization_list, get_values_3d_unpacked) {
     HDL_simple_type param_type;
 
     param_type.add_dimension({
+        std::make_shared<Numeric_token>("1"),
+        std::make_shared<Numeric_token>("0"),
+        false
+    });
+    param_type.add_dimension({
+        std::make_shared<Numeric_token>("1"),
+        std::make_shared<Numeric_token>("0"),
+        false
+    });
+    param_type.add_dimension({
         std::make_shared<Numeric_token>("2"),
-        std::make_shared<Numeric_token>("0"),
-        false
-    });
-    param_type.add_dimension({
-        std::make_shared<Numeric_token>("1"),
-        std::make_shared<Numeric_token>("0"),
-        false
-    });
-    param_type.add_dimension({
-        std::make_shared<Numeric_token>("1"),
         std::make_shared<Numeric_token>("0"),
         false
     });
@@ -552,7 +552,7 @@ TEST(Initialization_list, concatenation_of_packed_arrays) {
     auto p = parameter_solver::process_parameters(resource.get_parameter_statements(), {});
     auto param = p[qualified_identifier("INITIAL_REGISTER_VALUES")];
     std::vector<hdl_integer> check_array = {224,1,0,0,2,2,2};
-    auto result = param.get_int_array().first_row();
+    auto result = param.get_int_array().by_index();
 
     ASSERT_EQ(check_array, result);
 

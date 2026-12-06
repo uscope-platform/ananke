@@ -161,6 +161,18 @@ public:
         return result;
     }
 
+    // The same elements under other bounds: the first element goes to the left bound of every dimension, the
+    // way arrays are copied. Nothing when the sizes differ.
+    [[nodiscard]] std::optional<array_value> with_bounds(const std::vector<array_range> &bounds) const {
+        if (bounds.size() != dimensions.size()) return std::nullopt;
+        for (size_t i = 0; i < bounds.size(); ++i) {
+            if (bounds[i].size() != dimensions[i].size()) return std::nullopt;
+        }
+        array_value result = *this;
+        result.dimensions = bounds;
+        return result;
+    }
+
     // The same array with every element converted
     template<typename U, typename Convert>
     [[nodiscard]] array_value<U> transform(Convert convert) const {
@@ -176,28 +188,39 @@ public:
         return {values.begin(), values.begin() + static_cast<std::ptrdiff_t>(dimensions.back().size())};
     }
 
+    // First run of the innermost dimension listed by ascending index, however the dimension is declared.
+    // For a one dimensional array, all of it.
+    [[nodiscard]] std::vector<T> by_index() const {
+        if (empty()) return {};
+        const auto &inner = dimensions.back();
+        std::vector<T> result;
+        const int64_t low = std::min(inner.left, inner.right);
+        const int64_t high = std::max(inner.left, inner.right);
+        for (int64_t index = low; index <= high; ++index) result.push_back(values[*inner.position(index)]);
+        return result;
+    }
+
     // Nested lists, with at least min_depth levels of nesting
     [[nodiscard]] nlohmann::json dump(size_t min_depth = 3) const {
         if (empty()) return nlohmann::json::array();
-        size_t offset = 0;
-        nlohmann::json result = dump_level(0, offset);
+        nlohmann::json result = dump_level(0, 0);
         for (size_t i = rank(); i < min_depth; ++i) result = nlohmann::json::array({result});
         return result;
     }
 
     [[nodiscard]] std::string to_string() const {
         if (empty()) return "{}";
-        size_t offset = 0;
-        return print_level(0, offset);
+        return print_level(0, 0);
     }
 
-    // Arrays are equal when they have the same shape and elements, whatever their bounds
+    // Arrays are equal when they have the same shape and the same element at every index counted from the
+    // lowest one, whatever their bounds
     friend bool operator==(const array_value &lhs, const array_value &rhs) {
         if (lhs.rank() != rhs.rank()) return false;
         for (size_t i = 0; i < lhs.rank(); ++i) {
             if (lhs.dimensions[i].size() != rhs.dimensions[i].size()) return false;
         }
-        return lhs.values == rhs.values;
+        return lhs.all_by_index() == rhs.all_by_index();
     }
 
     friend void PrintTo(const array_value &value, std::ostream *os) {
@@ -222,23 +245,52 @@ private:
         return offset;
     }
 
-    nlohmann::json dump_level(size_t level, size_t &offset) const {
+    // The elements listed by ascending index, whichever way the dimensions are declared
+    nlohmann::json dump_level(size_t level, size_t base) const {
         auto result = nlohmann::json::array();
-        for (size_t i = 0; i < dimensions[level].size(); ++i) {
-            if (level + 1 == rank()) result.push_back(values[offset++]);
+        size_t stride = 1;
+        for (size_t i = level + 1; i < rank(); ++i) stride *= dimensions[i].size();
+        const auto &range = dimensions[level];
+        for (int64_t index = std::min(range.left, range.right); index <= std::max(range.left, range.right); ++index) {
+            const size_t offset = base + *range.position(index) * stride;
+            if (level + 1 == rank()) result.push_back(values[offset]);
             else result.push_back(dump_level(level + 1, offset));
         }
         return result;
     }
 
-    std::string print_level(size_t level, size_t &offset) const {
+    std::string print_level(size_t level, size_t base) const {
         std::string result = "{";
-        for (size_t i = 0; i < dimensions[level].size(); ++i) {
-            if (i != 0) result += ", ";
-            if (level + 1 == rank()) result += stringify(values[offset++]);
+        size_t stride = 1;
+        for (size_t i = level + 1; i < rank(); ++i) stride *= dimensions[i].size();
+        const auto &range = dimensions[level];
+        bool first = true;
+        for (int64_t index = std::min(range.left, range.right); index <= std::max(range.left, range.right); ++index) {
+            if (!first) result += ", ";
+            first = false;
+            const size_t offset = base + *range.position(index) * stride;
+            if (level + 1 == rank()) result += stringify(values[offset]);
             else result += print_level(level + 1, offset);
         }
         return result + "}";
+    }
+
+    // Every element, each dimension listed by ascending index
+    [[nodiscard]] std::vector<T> all_by_index() const {
+        std::vector<T> result;
+        if (!empty()) collect_by_index(0, 0, result);
+        return result;
+    }
+
+    void collect_by_index(size_t level, size_t base, std::vector<T> &out) const {
+        size_t stride = 1;
+        for (size_t i = level + 1; i < rank(); ++i) stride *= dimensions[i].size();
+        const auto &range = dimensions[level];
+        for (int64_t index = std::min(range.left, range.right); index <= std::max(range.left, range.right); ++index) {
+            const size_t offset = base + *range.position(index) * stride;
+            if (level + 1 == rank()) out.push_back(values[offset]);
+            else collect_by_index(level + 1, offset, out);
+        }
     }
 
     static std::string stringify(const T &item) {

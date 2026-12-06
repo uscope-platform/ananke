@@ -2175,7 +2175,7 @@ void sv_visitor::enterExpression(sv2017::ExpressionContext *ctx) {
     // bounds stay on the type-engine path.
     bool function_local_init = (in_function_var_decl || in_function_composite_decl || in_function_argument_decl) && !expression_in_decl_dimensions(ctx);
     if ((type_engine.active() || type_engine.is_ranging()) && !function_local_init) {
-        type_engine.start_expression();
+        type_engine.start_expression(expression_nests(ctx));
     } else if(!in_streaming_slice && !in_type_argument && (params_factory.is_component_relevant()|| params_factory.is_param_assignment() || params_factory.is_param_override())) {
         if (auto primary = dynamic_cast<sv2017::PrimaryAssigContext*>(ctx->primary())) {
             if (primary->assignment_pattern_expression()) return;
@@ -2201,7 +2201,7 @@ void sv_visitor::exitExpression(sv2017::ExpressionContext *ctx) {
     if (capturing_module_signal && !expression_in_decl_dimensions(ctx)) return;
     bool function_local_init = (in_function_var_decl || in_function_composite_decl || in_function_argument_decl) && !expression_in_decl_dimensions(ctx);
     if ((type_engine.active() || type_engine.is_ranging()) && !function_local_init) {
-        type_engine.stop_expression();
+        type_engine.stop_expression(expression_nests(ctx));
     } else if(!in_streaming_slice && !in_type_argument && (params_factory.is_component_relevant() || params_factory.is_param_assignment() || params_factory.is_param_override())) {
         if (auto primary = dynamic_cast<sv2017::PrimaryAssigContext*>(ctx->primary())) {
             if (primary->assignment_pattern_expression()) return;

@@ -65,9 +65,11 @@ public:
     void close_range();
     void advance_range();
 
-    void start_expression();
+    // An expression with an operator is a level of its own, so that its operands bind tighter than the
+    // operators around it
+    void start_expression(bool nested = false);
     void add_component(const std::shared_ptr<Expression_base> &c);
-    void stop_expression();
+    void stop_expression(bool nested = false);
 
     // System function calls inside a dimension bound
     void start_function_call(const std::string &name);

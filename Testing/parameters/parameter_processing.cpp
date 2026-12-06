@@ -600,7 +600,7 @@ TEST(parameter_processing, complex_vector_function_parameter) {
     auto param = ast_v2->find_parameter("AXI_ADDRESSES");
     ASSERT_NE(param, nullptr);
     ASSERT_TRUE(param->get_int_array_value().has_value());
-    auto param_value = param->get_int_array_value().value().first_row();
+    auto param_value = param->get_int_array_value().value().by_index();
     std::vector<hdl_integer> reference = {44, 100, 200, 300, 667};
     ASSERT_EQ(param_value, reference);
 
@@ -646,7 +646,7 @@ TEST(parameter_processing, complex_vector_function_parameter_endiannes_mismatch)
 
     auto param = ast_v2->find_parameter("AXI_ADDRESSES");
     ASSERT_NE(param, nullptr);
-    auto param_value = param->get_int_array_value().value().first_row();
+    auto param_value = param->get_int_array_value().value().by_index();
     std::vector<hdl_integer> reference = {667, 300, 200, 100, 44};
     ASSERT_EQ(param_value, reference);
 
@@ -702,7 +702,7 @@ TEST(parameter_processing, simple_package_in_function_initialization) {
     auto solved = parameter_solver::process_parameters(mod->get_parameter_statements(), ctx);
 
     auto param = solved.at(qualified_identifier("AXI_ADDRESSES")).get_int_array();
-    auto param_value = param.first_row();
+    auto param_value = param.by_index();
     std::vector<hdl_integer> reference = {0x43c00000,0x43c30004};
     ASSERT_EQ(param_value, reference);
 }
@@ -754,9 +754,9 @@ TEST(parameter_processing, nested_package_in_function_initialization) {
     auto solved = parameter_solver::process_parameters(mod->get_parameter_statements(), ctx);
 
     auto param = solved.at(qualified_identifier("AXI_ADDRESSES")).get_int_array();
-    auto param_value = param.first_row();
+    auto param_value = param.by_index();
     // AXI_ADDRESSES is [5:0] and takes the six elements of the result left to right, so index 5 is the first
-    // element and index 4 the second; first_row lists indices 0 to 5
+    // element and index 4 the second; by_index lists indices 0 to 5
     std::vector<int64_t> reference = {0, 0, 0, 0, 0x43c30004, 0x43c00000};
     ASSERT_EQ(param_value.size(), reference.size());
     for (size_t i = 0; i < reference.size(); ++i) EXPECT_EQ(param_value[i].get_value(), reference[i]) << "index " << i;
@@ -1280,7 +1280,7 @@ TEST(parameter_processing, override_with_function_parameter) {
     ASSERT_NE(fcn_param, nullptr);
     std::vector<hdl_integer> reference = {100, 130, 356};
     ASSERT_TRUE(fcn_param->get_int_array_value().has_value());
-    EXPECT_EQ(fcn_param->get_int_array_value().value().first_row(), reference);
+    EXPECT_EQ(fcn_param->get_int_array_value().value().by_index(), reference);
 
     auto dep = ast_v2->get_dependencies()[0];
     auto param_1 = dep->find_parameter("param_1");
@@ -2480,9 +2480,9 @@ TEST(parameter_processing, unpacked_struct_override) {
     ASSERT_NE(val_param, nullptr);
     auto val = val_param->get_int_array_value();
     ASSERT_TRUE(val.has_value());
-    // unpacked struct => array, last member at index 0
-    EXPECT_EQ(val->at({0}), hdl_integer(200));
-    EXPECT_EQ(val->at({1}), hdl_integer(100));
+    // unpacked struct => array, with the members in the order they are declared
+    EXPECT_EQ(val->at({0}), hdl_integer(100));
+    EXPECT_EQ(val->at({1}), hdl_integer(200));
 }
 
 TEST(parameter_processing, circular_self_reference) {

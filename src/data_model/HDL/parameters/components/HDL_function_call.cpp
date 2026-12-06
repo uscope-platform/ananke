@@ -129,11 +129,7 @@ void HDL_function_call::write_selected(
                                               it->second.get_real_array().rank() == indices.size()) {
             reals = it->second.get_real_array();
         } else {
-            std::vector<array_range> dimensions;
-            for (size_t i = 0; i < indices.size(); ++i)
-                dimensions.push_back({std::min(variable.shape->unpacked_left[i], variable.shape->unpacked_right[i]),
-                                      std::max(variable.shape->unpacked_left[i], variable.shape->unpacked_right[i])});
-            reals = array_value<double>(dimensions, 0.0);
+            reals = array_value<double>(unpacked_bounds(*variable.shape), 0.0);
         }
         if (!reals.set(std::span<const int64_t>(indices), real_value)) return;
         ctx[target] = resolved_parameter(reals);
@@ -180,13 +176,7 @@ void HDL_function_call::write_selected(
                                           it->second.get_int_array().rank() == unpacked) {
         array = it->second.get_int_array();
     } else {
-        // The elements stay in the order of their indices, whichever way the dimension is declared, as the
-        // arrays of the other values do
-        std::vector<array_range> dimensions;
-        for (size_t i = 0; i < unpacked; ++i)
-            dimensions.push_back({std::min(shape.unpacked_left[i], shape.unpacked_right[i]),
-                                  std::max(shape.unpacked_left[i], shape.unpacked_right[i])});
-        array = array_value<hdl_integer>(dimensions, zero());
+        array = array_value<hdl_integer>(unpacked_bounds(shape), zero());
     }
     const std::span<const int64_t> all(indices);
     const auto element = all.first(unpacked);
@@ -249,7 +239,7 @@ void HDL_function_call::apply_member_assignment(
             truncate_to_target(converted, variable);
             elements.push_back(converted.get_integer());
         }
-        ctx[target] = resolved_parameter(array_value<hdl_integer>::from_list(elements));
+        ctx[target] = resolved_parameter(array_value<hdl_integer>::from_list(elements)).with_bounds(unpacked_bounds(*variable.shape));
         return;
     }
     if (target.get_instance().empty() && target.get_name() == fcn_name) {
@@ -359,6 +349,11 @@ void HDL_function_call::apply_member_assignment(
         // An element of something that has no declared shape has nowhere to go
         if (index) return;
         ctx[target] = val.value();
+        if (target.get_instance().empty()) {
+            if (const auto declared = variable_targets.find(target.get_name());
+                declared != variable_targets.end() && declared->second.shape)
+                ctx[target] = ctx[target].with_bounds(unpacked_bounds(*declared->second.shape));
+        }
     }
 }
 
@@ -936,17 +931,6 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
     // With an incoming container type the locals hold the sized member values;
     // otherwise the members are used unchanged.
     const bool packing_l = expected_type ? expected_type->unpacked_sizes.empty() : false;
-    bool container_unpacked_ascending_l = false;
-    bool has_return_unpacked_ascending_l = false;
-    bool return_unpacked_ascending_l = false;
-    if (expected_type) {
-        const auto &s = *expected_type;
-        container_unpacked_ascending_l = s.unpacked_ascending.empty() ? true : s.unpacked_ascending[0];
-        if (s.return_unpacked_ascending.has_value()) {
-            return_unpacked_ascending_l = s.return_unpacked_ascending.value();
-            has_return_unpacked_ascending_l = true;
-        }
-    }
 
     // Scalar variables an assignment converts into, by name. Composite and
     // still unresolved types are left out.
@@ -987,6 +971,7 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         if (shape == variable_targets.end() || bound == call_ctx.end()) continue;
         convert_to_target(bound->second, shape->second, false);
         truncate_to_target(bound->second, shape->second);
+        if (shape->second.shape) bound->second = bound->second.with_bounds(unpacked_bounds(*shape->second.shape));
     }
     for (const auto &local : linked_->get_local_variables()) {
         if (!local || !local->get_type()) continue;
@@ -1055,11 +1040,9 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         return resolved_parameter(values[0]);
     }
 
-    apply_return_order_reversal(values, sizes, context, packing_l,
-        has_return_unpacked_ascending_l, return_unpacked_ascending_l,
-        container_unpacked_ascending_l);
-
-    if (packing_l) {
+    // An unpacked struct is an array of its members in the order they are declared, as a struct literal gives
+    const bool unpacked_struct = return_type && return_type->is<HDL_struct_type>() && !return_type->as<HDL_struct_type>().packed;
+    if (packing_l && !unpacked_struct) {
         // Producer/consumer agreement (and SV packed layout: the first
         // declared member is most significant). walk_body keys slots by
         // member index, so reverse into MSB-first order before packing —
@@ -1074,24 +1057,12 @@ std::expected<resolved_parameter, solver_errors> HDL_function_call::evaluate(con
         return resolved_parameter(pack_values(values, sizes));
     }
 
-    return resolved_parameter(array_value<hdl_integer>::from_list(values));
-}
-
-void HDL_function_call::apply_return_order_reversal(
-    std::vector<hdl_integer> &values,
-    std::vector<int64_t> &value_sizes,
-    const std::map<qualified_identifier, resolved_parameter> &context,
-    bool packing,
-    bool has_return_unpacked_ascending,
-    bool return_unpacked_ascending,
-    bool container_unpacked_ascending
-) {
-    (void)context;
-    if (packing || !has_return_unpacked_ascending) return;
-    if (return_unpacked_ascending != container_unpacked_ascending) {
-        std::reverse(values.begin(), values.end());
-        std::reverse(value_sizes.begin(), value_sizes.end());
+    // The elements are in the order the result is declared in
+    auto result_array = array_value<hdl_integer>::from_list(values);
+    if (const auto declared = variable_targets.find(function_name); declared != variable_targets.end() && declared->second.shape) {
+        if (auto bounded = result_array.with_bounds(unpacked_bounds(*declared->second.shape))) result_array = *bounded;
     }
+    return resolved_parameter(result_array);
 }
 
 std::optional<resolved_type> HDL_function_call::resolve_expression_type(

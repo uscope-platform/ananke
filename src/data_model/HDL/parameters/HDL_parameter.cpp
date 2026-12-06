@@ -90,6 +90,8 @@ std::expected<resolved_parameter, solver_errors>  HDL_parameter::evaluate(const 
     // context. Nodes derive per-site sizing locally from it.
     auto val = raw_value->evaluate(context, container_size);
     if (!val) return std::unexpected{val.error()};
+    // Arrays are copied left to right into the declared bounds of the parameter
+    val = val->with_bounds(unpacked_bounds(*container_size));
     if (type->is<HDL_simple_type>()) {
         return cast_result(val.value(), container_size);
     } else {
