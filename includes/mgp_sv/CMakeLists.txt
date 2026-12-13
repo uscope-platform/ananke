@@ -1,17 +1,17 @@
-set(MGP_SV_PARSER_LIB_SRCS /
-        sv2017Lexer.cpp /
-        sv2017.cpp /
-        sv2017BaseListener.cpp /
-        sv2017BaseVisitor.cpp /
-        sv2017Listener.cpp /
+set(MGP_SV_PARSER_LIB_SRCS
+        sv2017Lexer.cpp
+        sv2017.cpp
+        sv2017BaseListener.cpp
+        sv2017BaseVisitor.cpp
+        sv2017Listener.cpp
         sv2017Visitor.cpp )
 
-set(MGP_SV_PARSER_LIB_INCL /
-        sv2017Lexer.h /
-        sv2017.h /
-        sv2017BaseListener.h /
-        sv2017BaseVisitor.h /
-        sv2017Listener.h /
+set(MGP_SV_PARSER_LIB_INCL
+        sv2017Lexer.h
+        sv2017.h
+        sv2017BaseListener.h
+        sv2017BaseVisitor.h
+        sv2017Listener.h
         sv2017Visitor.h
 )
 
